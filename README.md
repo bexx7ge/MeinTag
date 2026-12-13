@@ -14,7 +14,7 @@ Läuft im Browser und lässt sich auf iPhone und Android **zum Home-Bildschirm h
 - **Kalender-Archiv**: jede Seite wird gespeichert. Suche nach Datum, Tages-, Wochen-, Monats- und Jahresansicht; Videos erscheinen als Vorschaubild mit dem Vermerk „Video“.
 - **Zusammenfassungen** für Woche, Monat und Jahr als **Bild (JPG)** oder **PDF-Heft** zum Herunterladen oder Teilen.
 - **Als Bild teilen** – z. B. in den WhatsApp-Status.
-- **Chat** zwischen Personen, die sich gegenseitig auf JA gestellt haben: Text, Fotos, Sprachnachrichten (60 s), Stumm und Blockieren; Fotos und Sprachnachrichten werden nach 30 Tagen gelöscht, Texte nach einem Jahr.
+- **Plaudern** (Chat) zwischen Personen, die sich gegenseitig auf JA gestellt haben: Text, Fotos, Sprachnachrichten (60 s), Stumm und Blockieren; Fotos und Sprachnachrichten werden nach 30 Tagen gelöscht, Texte nach einem Jahr.
 - **Push-Benachrichtigungen** bei neuen Seiten, Reaktionen, Kommentaren und Video-Antworten; Erinnerung morgens, Stern-Warnung abends, optional einschaltbare Nachtruhe (21–8 Uhr, standardmäßig aus).
 - **Sicherung** aller Seiten, Fotos und Videos als Datei.
 - **Anmelden mit E-Mail und Passwort.** Neue Leute kommen nur mit einer **Einladung (QR-Code oder Link)** dazu, die der Ersteller in den Einstellungen macht. Wer eingeladen wird, ist gleich mit ihm verbunden. Passwort vergessen? Der Ersteller gibt unter „Mitglieder“ ein neues.

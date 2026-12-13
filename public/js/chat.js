@@ -23,15 +23,15 @@ export function chatBadge() {
 
 export async function renderChat(root, otherId) {
   stop(); cancelRec();
-  if (!cloud()) { root.innerHTML = '<div class="set"><h2>Chat</h2><p>Der Chat ist da, sobald MeinTag mit dem Server verbunden ist.</p></div>'; return; }
+  if (!cloud()) { root.innerHTML = '<div class="set"><h2>Plaudern</h2><p>Das Plaudern ist da, sobald MeinTag mit dem Server verbunden ist.</p></div>'; return; }
   if (otherId) return renderConv(root, otherId);
   const draw = async () => {
-    let d; try { d = await social.chatList(); } catch (e) { root.innerHTML = '<div class="set"><h2>Chat</h2><p>Der Chat ist gerade nicht erreichbar.</p></div>'; return; }
+    let d; try { d = await social.chatList(); } catch (e) { root.innerHTML = '<div class="set"><h2>Plaudern</h2><p>Das Plaudern ist gerade nicht erreichbar.</p></div>'; return; }
     chatBadge.set?.(d.unread);
     const prev = m => !m ? 'Noch keine Nachricht' : m.expired ? 'Nicht mehr verfügbar' : (m.mine ? 'Sie: ' : '') + (m.kind === 'voice' ? '🎤 Sprachnachricht' : m.kind === 'photo' ? '📷 Foto' : esc(m.body));
     const people = d.people.filter(p => !p.blocked || p.last).sort((a, b) => (b.last?.at || 0) - (a.last?.at || 0));
-    root.innerHTML = `<div class="set"><h2>Chat</h2>
-      ${people.length ? '<p>Tippen Sie auf eine Person, um zu schreiben. Hier stehen alle, bei denen Sie und die andere Person sich gegenseitig auf JA gestellt haben.</p>' : '<p>Noch niemand zum Schreiben. Chatten können Sie mit allen, die Sie auf JA gestellt haben und die Sie ebenfalls auf JA gestellt haben (siehe „Familie &amp; Freunde“).</p>'}
+    root.innerHTML = `<div class="set"><h2>Plaudern</h2>
+      ${people.length ? '<p>Tippen Sie auf eine Person, um zu schreiben. Hier stehen alle, bei denen Sie und die andere Person sich gegenseitig auf JA gestellt haben.</p>' : '<p>Noch niemand zum Schreiben. Plaudern können Sie mit allen, die Sie auf JA gestellt haben und die Sie ebenfalls auf JA gestellt haben (siehe „Familie &amp; Freunde“).</p>'}
       <ul class="clist chl">${people.map(p => `<li><button type="button" class="chrow" data-open="${esc(p.id)}">${av(p)}<span class="ct"><b>${esc(p.name)}</b>${p.muted ? ' 🔕' : ''}${p.blocked ? ' 🚫' : ''}<span class="soft">${prev(p.last)}</span></span>${p.unread && !p.blocked ? `<span class="nbadge on">${p.unread}</span>` : ''}</button></li>`).join('')}</ul></div>`;
   };
   root.onclick = e => { const b = e.target.closest('[data-open]'); if (b) location.hash = '#chat/' + b.dataset.open; };
@@ -44,7 +44,7 @@ async function renderConv(root, id) {
   let lastId = 0, info = null, people = [];
   try { people = (await social.chatList()).people; } catch (e) {}
   const who = people.find(p => p.id === id);
-  if (!who) { root.innerHTML = '<div class="set"><button type="button" class="btn2" data-back>◀ Zurück</button><h2>Chat</h2><p>Mit dieser Person können Sie nicht schreiben. Das geht nur, wenn Sie sich gegenseitig auf JA gestellt haben.</p></div>'; root.onclick = e => { if (e.target.closest('[data-back]')) location.hash = '#chat'; }; return; }
+  if (!who) { root.innerHTML = '<div class="set"><button type="button" class="btn2" data-back>◀ Zurück</button><h2>Plaudern</h2><p>Mit dieser Person können Sie nicht schreiben. Das geht nur, wenn Sie sich gegenseitig auf JA gestellt haben.</p></div>'; root.onclick = e => { if (e.target.closest('[data-back]')) location.hash = '#chat'; }; return; }
   root.innerHTML = `<div class="conv"><div class="chead"><button type="button" class="btn2" data-back>◀ Zurück</button>${av(who)}<b>${esc(who.name)}</b><button type="button" class="btn2" data-menu aria-label="Mehr">⋯</button></div>
     <div class="msgs" id="msgs" aria-live="polite"></div><div id="cNote" class="soft cnote"></div>
     <div class="compose" id="cmp"></div></div>`;
