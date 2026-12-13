@@ -20,6 +20,8 @@ export async function getDay(day, create = true) {
     const prev = all.length ? await db.get('days', all[all.length-1]) : null;
     rec = {slots: (prev ? prev.slots.map(s => s.type) : DEFAULT10).map(type => ({type, data:{}})), look: S.look, createdAt: Date.now()};
   }
+  // Die alte Kachel „Früher war’s so“ ohne eigenen Inhalt wird zur neuen Kachel „Damals“
+  if (rec && rec.slots) rec.slots.forEach(t => { if (t.type === 'frueher' && !Object.keys(t.data || {}).length) t.type = 'damals'; });
   return rec || null;
 }
 export async function saveDay(day, rec) {

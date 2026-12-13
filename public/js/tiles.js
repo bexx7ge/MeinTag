@@ -1,5 +1,6 @@
 /* Tile types: what each tile asks for and how it looks. Empty fields always fall back to a suggestion for the day. */
 import {esc, parseKey, dayNo, season, isXmas} from './util.js';
+import {EVENTS, byId, pickDefault, fmtDate, yearsAgo} from './history.js';
 import {ico, scene, sepia, plate, vinyl, W, M, pet, filmPic, glass, SPRUECHE, STATUS, LIEDER, GERICHTE, MEMES, WETTER, STIMMUNG, GRUESSE, RAETSEL, GARTEN, TERMINE, BUECHER} from './content.js';
 
 export const ytSearch = (t, a) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(t + ' ' + a);
@@ -58,6 +59,8 @@ export const T = {
   r:v=>`<div class="soft">An: ${esc(v.to)}</div><p class="big">${esc(v.own||GRUESSE[v.pick])}</p>`},
  frueher:{n:'Früher war’s so', i:'old', f:[{k:'img',t:'photo',l:'Altes Foto'},{k:'cap',t:'text',l:'Was ist darauf zu sehen?',def:()=>'Unser erstes Auto, 1968'}],
   r:(v,c)=>`<div class="pol">${pic(c.u(v.img), sepia())}<p>${esc(v.cap)}</p></div>`},
+ damals:{n:'Damals: Nachricht des Tages', i:'old', f:[{k:'ev',t:'event',l:'Ereignis'}],
+  r:v=>{ const e = v.ev, n = yearsAgo(e, v.evDate); return `<div class="soft">${n > 0 ? `Vor ${n} Jahren` : 'Damals'} · ${fmtDate(e.date)}</div><p class="big">${esc(e.text)}</p><div class="soft">${e.reg === 'D' ? 'Deutschland' : 'Welt'} · ${esc(e.topic)}</div>`; }},
  raetsel:{n:'Rätsel des Tages', i:'puzzle', f:[{k:'pick',t:'choice',l:'Rätsel auswählen',opts:RAETSEL.map(r=>r[0])}],
   r:v=>`<p class="mid">${esc(RAETSEL[v.pick][0])}</p><div>Lösung: <span class="flip">${esc(RAETSEL[v.pick][1])}</span></div>`},
  garten:{n:'Gartentipp', i:'leaf', f:[{k:'pick',t:'choice',l:'Tipp auswählen',opts:GARTEN,def:c=>c.date.getMonth()}],
@@ -71,7 +74,7 @@ export const T = {
  tier:{n:'Mein Haustier', i:'paw', f:[{k:'img',t:'photo',l:'Foto vom Tier'},{k:'name',t:'text',l:'Name und ein Satz',def:()=>'Kater Moritz hält Mittagsschlaf'}],
   r:(v,c)=>pic(c.u(v.img), pet()) + `<div class="mid">${esc(v.name)}</div>`}
 };
-export const DEFAULT10 = ['status','foto','spruch','video','lied','kochen','meme','wetter','gruss','frueher'];
+export const DEFAULT10 = ['status','foto','spruch','video','lied','kochen','meme','wetter','gruss','damals'];
 
 /** Context for rendering one day. u(id) turns a media id into a URL. */
 export function ctxFor(day, u = () => '', extra = {}) {
@@ -90,6 +93,7 @@ export function resolve(slot, c, idx) {
     } else if ((f.t==='text' || f.t==='place')) x = (x||'').trim() || (f.def ? f.def(c) : '');
     else if (f.t==='photos') { x = Array.isArray(x) ? x : []; v.lay = +data.lay||0; v.frame = data.frame==null ? 0 : +data.frame; }
     else if (f.t==='countdown') x = (x && typeof x==='object') ? {on:!!x.on, title:String(x.title||'').slice(0,60), date:String(x.date||'')} : {on:false, title:'', date:''};
+    else if (f.t==='event') { v.evDate = c.date; x = byId(x) || pickDefault(c); }
     v[f.k] = x;
   });
   return v;

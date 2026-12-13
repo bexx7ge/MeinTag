@@ -3,11 +3,13 @@ import {$, $$, esc, toast, openDlg, closeDlg, dlgTop, saveFile, canvasBlob} from
 import {ico, SPRUECHE} from './content.js';
 import {T, resolve, ctxFor, LAYOUTS, FRAMES, rects} from './tiles.js';
 import * as db from './db.js';
+import {listEvents, fmtDate, TOPICS} from './history.js';
 import {shrink, collageCanvas, videoThumb, drawOverlay, burn, playMelody, TEXTS, STICK, MEL} from './media.js';
 import {M, W} from './content.js';
 
 const typeGrid = sel => `<div class="ch">${Object.entries(T).map(([k,t]) => `<button type="button" data-type="${k}" class="${k===sel?'sel':''}">${ico(t.i)}${esc(t.n)}</button>`).join('')}</div>`;
 
+let evf = {}; // filters of the "Damals" picker
 /** Opens the editor for tile i of a day. `save` stores the day and re-renders. */
 export async function editTile(day, rec, i, save) {
   const s = rec.slots[i], t = T[s.type]; s.data = s.data || {};
@@ -24,6 +26,15 @@ export async function editTile(day, rec, i, save) {
     if (f.t==='countdown') { const cd = v.cd; return `<h3>${esc(f.l)}</h3><div class="ch" data-cd="on"><button type="button" data-cdon="0" class="${cd.on?'':'sel'}">Aus</button><button type="button" data-cdon="1" class="${cd.on?'sel':''}">Ein</button></div>
       ${cd.on?`<h3><label for="cd_t">Worauf freuen Sie sich? (zum Beispiel Konzert, Urlaub)</label></h3><input type="text" id="cd_t" data-cd="title" value="${esc(cd.title)}" maxlength="60" placeholder="Konzert">
       <h3><label for="cd_d">An welchem Tag?</label></h3><input type="date" id="cd_d" data-cd="date" value="${esc(cd.date)}">`:'<p class="soft">Schalten Sie ein, um die Tage bis zu einem Erlebnis zu zählen.</p>'}`; }
+    if (f.t==='event') { const F = evf, today = c.date, cur = v.ev.date;
+      const chips = (key, opts) => `<div class="ch">${opts.map(([val, lab]) => `<button type="button" data-evf="${key}:${val}" class="${(F[key]||'')===val?'sel':''}">${esc(lab)}</button>`).join('')}</div>`;
+      return `<h3>Gewähltes Ereignis</h3><p class="big2"><b>${esc(fmtDate(v.ev.date))}</b><br>${esc(v.ev.text)}</p>
+        <div class="up"><button type="button" class="btn2" data-evrand>🎲 Zufälliges Ereignis</button>${s.data.ev?'<button type="button" class="btn2 gr" data-evauto>Vorschlag des Tages zurück</button>':''}</div>
+        <h3>Wie lange ist es her?</h3>${chips('yrs', [['', 'Egal'], ['10', 'ca. 10 Jahre'], ['20', 'ca. 20 Jahre'], ['30', 'ca. 30 Jahre'], ['40', 'ca. 40 Jahre'], ['50', 'ca. 50 Jahre']])}
+        <h3>Wo?</h3>${chips('reg', [['', 'Alle'], ['D', 'Deutschland'], ['W', 'Welt']])}
+        <h3>Thema</h3>${chips('top', [['', 'Alle'], ...TOPICS.map(t => [t, t])])}
+        <h3><label for="evd">Oder ein Datum wählen (zeigt die nächstliegenden Ereignisse)</label></h3><input type="date" id="evd" data-evdate value="${esc(F.date||'')}">
+        <h3>Zum Auswählen antippen</h3><div class="ch list">${listEvents(F, today).map(e => `<button type="button" data-ev="${e.date}" class="${e.date===cur&&s.data.ev?'sel':''}"><b>${esc(fmtDate(e.date))}:</b> ${esc(e.text)}</button>`).join('') || '<p class="soft">Dazu gibt es nichts. Bitte einen Filter ändern.</p>'}</div>`; }
     if (f.t==='photo') return `<h3>${esc(f.l)}</h3><div class="up"><label>${ico('camera')}Foto wählen<input type="file" accept="image/*" data-photo="${f.k}"></label>${s.data[f.k]?`<button type="button" class="btn2 gr" data-clear="${f.k}">Foto entfernen</button>`:''}</div>`;
     if (f.t==='video') return `<h3>${esc(f.l)}</h3><div class="up"><label>${ico('film')}${s.data.vid?'Anderes Video wählen':'Video wählen'}<input type="file" accept="video/*" data-video></label>${s.data.vid?`<button type="button" class="btn2" data-studio>Beschriften: Text, Symbole, Musik</button><button type="button" class="btn2 gr" data-vsave>Video speichern</button><button type="button" class="btn2 gr" data-clear="vid">Video entfernen</button>`:''}</div>`;
     if (f.t==='photos') { const imgs = v.imgs, n = imgs.length, MX = f.max || 5;
@@ -43,6 +54,10 @@ export async function editTile(day, rec, i, save) {
     const grp = b.closest('[data-k]');
     if (grp && b.dataset.v != null) { s.data[grp.dataset.k] = +b.dataset.v; if (grp.classList.contains('list')) { delete s.data.own; return again(); } $$('button', grp).forEach(x => x.classList.toggle('sel', x===b)); return save(); }
     if (b.dataset.rndc) { const f = t.f.find(x => x.k===b.dataset.rndc); s.data[f.k] = Math.floor(Math.random()*f.opts.length); delete s.data.own; return again(); }
+    if (b.dataset.evf) { const [k, val] = b.dataset.evf.split(':'); evf[k] = val; return again(); }
+    if (b.dataset.ev) { s.data.ev = b.dataset.ev; return again(); }
+    if (b.hasAttribute('data-evrand')) { const l = listEvents(evf, c.date); const pool = l.length ? l : listEvents({}, c.date); s.data.ev = pool[Math.floor(Math.random()*pool.length)].date; return again(); }
+    if (b.hasAttribute('data-evauto')) { delete s.data.ev; return again(); }
     if (b.hasAttribute('data-rand')) { const f = t.f.find(x => x.t==='quote'); let r; do { r = Math.floor(Math.random()*f.opts.length); } while (r === v.pick && f.opts.length > 1); s.data.pick = r; delete s.data.own; toast('Neuer Spruch'); return again(); }
     if (b.hasAttribute('data-today')) { delete s.data.pick; delete s.data.own; return again(); }
     if (b.dataset.clear) { delete s.data[b.dataset.clear]; if (b.dataset.clear==='vid') { delete s.data.thumb; delete s.data.orig; delete s.data.ovset; } return again(); }
@@ -65,7 +80,8 @@ export async function editTile(day, rec, i, save) {
   dlg.oninput = e => { const cdk = e.target.dataset.cd; if (cdk) { s.data.cd = {...resolve(s, c, i).cd, [cdk]: e.target.value}; clearTimeout(dlg._t); dlg._t = setTimeout(save, 400); return; }
     const k = e.target.dataset.k; if (k && e.target.type==='text') { s.data[k] = e.target.value; clearTimeout(dlg._t); dlg._t = setTimeout(save, 400); } };
   dlg.onchange = async e => {
-    const inp = e.target, files = [...(inp.files||[])]; if (!files.length) return;
+    const inp = e.target; if (inp.hasAttribute('data-evdate')) { evf.date = inp.value; return again(); }
+    const files = [...(inp.files||[])]; if (!files.length) return;
     try {
       if (inp.dataset.photo) { s.data[inp.dataset.photo] = await db.putMedia(await shrink(files[0])); toast('Foto eingefügt'); }
       else if (inp.hasAttribute('data-photos')) { const MX = t.f.find(x => x.t==='photos').max || 5, have = resolve(s, c, i).imgs.slice(), take = files.slice(0, MX-have.length);
