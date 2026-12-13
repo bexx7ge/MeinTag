@@ -155,10 +155,13 @@ async function activity(env: Env, me: Member, pageId: string, kind: "reaction" |
   await env.DB.batch(st);
   if (owner === me.id) return;
   const who = me.name || "Jemand";
-  if (quiet) return; // höchstens eine Meldung pro Person und 10 Minuten
-  if (kind === "reaction") await notify(env, owner, "likes", `${who} hat auf Ihre Seite reagiert ${extra}`.trim(), "Schauen Sie mal, wer an Sie denkt!", "#heute");
-  if (kind === "comment") await notify(env, owner, "likes", `${who} hat kommentiert`, extra.slice(0, 80), "#heute");
-  if (kind === "video") await notify(env, owner, "videos", `${who} hat Ihnen eine Video-Antwort geschickt`, "Jetzt ansehen", "#heute");
+  // höchstens eine Meldung pro Person und 10 Minuten – gezählt wird nur, was wirklich zugestellt wurde
+  const gk = `pn_${me.id}_${owner}`, lastP = await env.DB.prepare("select value from kv where key = ?").bind(gk).first<{ value: string }>();
+  if (lastP && Date.now() - Number(lastP.value) < 600_000) return;
+  const mark = async (n: number) => { if (n > 0) await env.DB.prepare("insert into kv (key, value) values (?, ?) on conflict (key) do update set value = excluded.value").bind(gk, String(Date.now())).run(); };
+  if (kind === "reaction") await mark(await notify(env, owner, "likes", `${who} hat auf Ihre Seite reagiert ${extra}`.trim(), "Schauen Sie mal, wer an Sie denkt!", "#heute"));
+  if (kind === "comment") await mark(await notify(env, owner, "likes", `${who} hat kommentiert`, extra.slice(0, 80), "#heute"));
+  if (kind === "video") await mark(await notify(env, owner, "videos", `${who} hat Ihnen eine Video-Antwort geschickt`, "Jetzt ansehen", "#heute"));
 }
 
 async function getVapid(env: Env): Promise<Vapid> {
@@ -626,9 +629,8 @@ async function route(c: Ctx): Promise<Response> {
     if (what === "comments" && M === "POST") {
       const b = await bodyJson(req), text = String(b.text ?? "").trim().slice(0, 500); if (!text) throw bad("bad_request");
       const tile = Number.isInteger(b.tile) && b.tile >= 0 && b.tile < 60 ? b.tile : null;
-      const recent = await env.DB.prepare("select count(*) n from comments where page_id = ? and author = ? and at > ?").bind(pageId, me.id, Date.now() - 600_000).first<{ n: number }>();
       const r = await env.DB.prepare("insert into comments (page_id, author, name, text, tile, at) values (?, ?, ?, ?, ?, ?)").bind(pageId, me.id, me.name, text, tile, Date.now()).run();
-      await activity(env, me, pageId, "comment", text, (recent?.n ?? 0) > 0); return json({ ok: true, id: r.meta.last_row_id });
+      await activity(env, me, pageId, "comment", text); return json({ ok: true, id: r.meta.last_row_id });
     }
     if (what === "comments" && M === "DELETE") {
       const id = Number(url.searchParams.get("id")); if (!id) throw bad("bad_request");
