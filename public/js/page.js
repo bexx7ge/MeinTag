@@ -3,7 +3,7 @@ import {dayState, $, esc, toast, todayK, shiftK, fmtLong, openDlg, closeDlg, dlg
 import {ctxFor, tileHTML, T} from './tiles.js';
 import * as db from './db.js';
 import {S, getDay, saveDay} from './store.js';
-import {editTile, addTile, customize} from './editor.js';
+import {editTile, addTile} from './editor.js';
 import {social, reactBox} from './social.js';
 import {filmPic} from './content.js';
 import {avatarHTML} from './avatar.js';
@@ -38,15 +38,15 @@ function renderPubBar() {
   const grace = ds.grace ? '<p class="soft">Dieser Tag kann noch bis heute 10 Uhr geändert werden. Danach bleibt er so, wie er ist.</p>' : '';
   if (social?.mode !== 'cloud' || cur > todayK()) { bar.innerHTML = grace; return; }
   bar.innerHTML = rec.published
-    ? `<div class="pub done"><p class="ok">✓ Diese Seite ist für Ihre Familie und Freunde sichtbar. Änderungen werden automatisch übernommen.</p></div>`
-    : `<div class="pub"><p><b>Noch ein Entwurf.</b> Familie und Freunde sehen die Seite erst, wenn Sie sie veröffentlichen. Dann bekommen sie auch eine Nachricht.</p><button type="button" class="btn2 big" data-pub>Jetzt für Familie und Freunde veröffentlichen</button></div>`;
+    ? `<div class="pub done"><p class="ok">✓ Für Familie und Freunde sichtbar. Änderungen werden übernommen.</p></div>`
+    : `<div class="pub"><p><b>Noch ein Entwurf.</b> Familie und Freunde sehen ihn erst nach dem Veröffentlichen.</p><button type="button" class="btn2 big" data-pub>Jetzt veröffentlichen</button></div>`;
   bar.insertAdjacentHTML('beforeend', grace);
 }
 async function publish(btn) {
   if (dayState(cur).locked) { toast('Dieser Tag ist abgeschlossen.'); return renderPage(); }
   btn.disabled = true; btn.textContent = 'Wird veröffentlicht … bitte warten';
   const ok = await social.syncDay(cur, rec);
-  if (!ok) { btn.disabled = false; btn.textContent = 'Jetzt für Familie und Freunde veröffentlichen'; return toast('Das hat nicht geklappt. Bitte Internet prüfen und noch einmal versuchen.'); }
+  if (!ok) { btn.disabled = false; btn.textContent = 'Jetzt veröffentlichen'; return toast('Das hat nicht geklappt. Bitte Internet prüfen und noch einmal versuchen.'); }
   rec.published = true; await db.put('days', cur, rec); renderPubBar();
   toast('Veröffentlicht – Familie und Freunde bekommen eine Nachricht');
 }
@@ -57,7 +57,6 @@ export function initPage() {
   $('#grid').addEventListener('keydown', e => { if (e.target.closest('.rm')) return; if ((e.key==='Enter'||e.key===' ') && e.target.classList.contains('tile')) { e.preventDefault(); editTile(cur, rec, +e.target.dataset.i, save); } });
   $('#hAv').addEventListener('click', e => { if (!e.target.closest('[data-goavatar]')) return; document.querySelector('.nav [data-go="einstellungen"]')?.click(); setTimeout(() => document.getElementById('avSet')?.scrollIntoView({behavior:'smooth', block:'start'}), 600); });
   $('#bAdd').addEventListener('click', () => addTile(rec, save));
-  $('#bCustom').addEventListener('click', () => customize(rec, save));
   $('#pubBar').addEventListener('click', e => { const b = e.target.closest('[data-pub]'); if (b) publish(b); });
   enableDrag($('#grid'));
   $('#bPrev').addEventListener('click', () => { cur = shiftK(cur, -1); renderPage(); });
