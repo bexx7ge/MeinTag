@@ -1,5 +1,6 @@
 /* Settings: name, design, text size, family connection, notifications, installing, backup. */
-import {$, $$, esc, toast, saveFile} from './util.js';
+import {$, $$, esc, toast, saveFile, openDlg, closeDlg, dlgTop, canvasBlob, shareFile} from './util.js';
+import {inviteLink} from './auth.js';
 import {LOOKS} from './content.js';
 import * as db from './db.js';
 import {S, saveSettings} from './store.js';
@@ -15,6 +16,10 @@ export async function renderSettings(root, {applyLook, swReg}) {
   const contacts = cloud ? await social.contacts().catch(() => []) : [];
   const prefs = cloud ? await social.pushPrefs().catch(() => ({})) : {};
   const push = prefs.push || {};
+  const admin = cloud ? await social.isAdmin() : false;
+  const invites = admin ? await social.invites().catch(() => []) : [];
+  const members = admin ? await social.members().catch(() => []) : [];
+  const fmtD = t => t instanceof Date ? t.toLocaleDateString('de-DE', {day:'numeric', month:'long'}) : '';
   const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
   root.innerHTML = `
   <div class="set"><h2><label for="sName">Ihr Name</label></h2><p>Erscheint oben auf Ihrer Seite und bei Ihrer Familie.</p><input type="text" id="sName" value="${esc(S.name)}" placeholder="z. B. Ilse" maxlength="30"></div>
@@ -26,7 +31,13 @@ export async function renderSettings(root, {applyLook, swReg}) {
     <h3><label for="sRel">Wer ist das? (optional)</label></h3><input type="text" id="sRel" placeholder="z. B. Tochter, Enkel, Nachbarin" maxlength="30">
     <div class="up"><button type="button" class="btn2" data-add>Verbinden</button></div>
     <h3>Verbunden mit</h3>${contacts.length ? `<ul class="clist">${contacts.map(c => `<li><span><b>${esc(c.name)}</b>${c.rel ? ' · ' + esc(c.rel) : ''}</span><button type="button" class="btn2 gr" data-rm="${esc(c.id)}">Trennen</button></li>`).join('')}</ul>` : '<p>Noch niemand.</p>'}`
-    : `<p>Die Familien-Verbindung ist auf diesem Gerät noch nicht eingerichtet. Bis dahin zeigt der Bereich „Familie“ eine Beispiel-Familie. Die Einrichtung macht einmalig die Person, die MeinTag betreut (Anleitung: docs/EINRICHTUNG.md).</p>`}</div>
+    : `<p>Die Familien-Verbindung ist auf diesem Gerät noch nicht eingerichtet. Bis dahin zeigt der Bereich „Familie“ eine Beispiel-Familie. Die Einrichtung macht einmalig die Person, die MeinTag betreut.</p>`}</div>
+  ${admin ? `<div class="set"><h2>Personen zu MeinTag einladen</h2><p>Nur Sie als Ersteller können einladen. Jede Einladung gilt für eine Person und 30 Tage. Wer sie annimmt, ist automatisch mit Ihnen verbunden.</p>
+    <h3><label for="sInvName">Für wen? (optional)</label></h3><input type="text" id="sInvName" placeholder="z. B. Erika" maxlength="30">
+    <div class="up"><button type="button" class="btn2" data-invite>Einladung mit QR-Code erstellen</button></div>
+    ${invites.length ? `<h3>Ihre Einladungen</h3><ul class="clist">${invites.map(i => `<li><span><b>${esc(i.name || 'Ohne Namen')}</b> · ${i.used ? `angenommen${i.usedName ? ' von ' + esc(i.usedName) : ''}` : (i.expires?.getTime?.() || 0) < Date.now() ? 'abgelaufen' : 'offen bis ' + fmtD(i.expires)}</span>${i.used ? '' : `<span><button type="button" class="btn2 gr" data-showinv="${esc(i.code)}" data-n="${esc(i.name || '')}">QR zeigen</button> <button type="button" class="btn2 gr" data-delinv="${esc(i.code)}">Löschen</button></span>`}</li>`).join('')}</ul>` : ''}</div>` : ''}
+  ${admin && members.length > 1 ? `<div class="set"><h2>Mitglieder</h2><p>Hat jemand das Passwort vergessen? Geben Sie hier ein neues und sagen Sie es der Person.</p>
+    <ul class="clist">${members.filter(m => m.id !== social.uid).map(m => `<li><span><b>${esc(m.name || 'Ohne Namen')}</b><br><span class="soft">${esc(m.email)}</span></span><button type="button" class="btn2 gr" data-newpw="${esc(m.id)}" data-n="${esc(m.name || '')}">Neues Passwort</button></li>`).join('')}</ul></div>` : ''}
   <div class="set"><h2>Benachrichtigungen</h2>${cloud ? `
     <p>${perm === 'granted' ? 'Benachrichtigungen sind erlaubt.' : 'Damit Sie sofort sehen, wenn jemand reagiert, braucht MeinTag Ihre Erlaubnis.'}</p>
     ${isIOS() && !standalone() ? '<p class="warn">Auf dem iPhone gehen Benachrichtigungen erst, wenn MeinTag zum Home-Bildschirm hinzugefügt ist (siehe unten).</p>' : ''}
@@ -39,7 +50,9 @@ export async function renderSettings(root, {applyLook, swReg}) {
     : `<p>Dann öffnet sich MeinTag wie eine App, auch ohne Internet.</p><div class="up"><button type="button" class="btn2" data-install>Jetzt installieren</button></div><p class="soft">Falls der Knopf nichts tut: im Browser-Menü (⋮) „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.</p>`}</div>
   <div class="set"><h2>Sicherung</h2><p>Ihre Seiten, Fotos und Videos sind auf diesem Gerät gespeichert. Laden Sie ab und zu eine Sicherung herunter.</p>
     <div class="up"><button type="button" class="btn2" data-backup>Sicherung herunterladen</button><label class="btn2 gr">Sicherung einspielen<input type="file" accept=".json,application/json" data-restore></label></div></div>
-  <p class="note">MeinTag · Version 1.0 · Ihre Daten bleiben auf diesem Gerät${cloud ? ' und werden nur mit verbundener Familie geteilt' : ''}.</p>`;
+  ${cloud ? `<div class="set"><h2>Ihr Konto</h2><p>Angemeldet als <b>${esc(social.email())}</b></p>
+    <div class="up"><button type="button" class="btn2 gr" data-pwchange>Passwort ändern</button><button type="button" class="btn2 gr" data-signout>Abmelden</button></div></div>` : ''}
+  <p class="note">MeinTag · Version 1.1 · Ihre Daten bleiben auf diesem Gerät${cloud ? ' und werden nur mit verbundener Familie geteilt' : ''}.</p>`;
 
   root.oninput = e => { if (e.target.id === 'sName') { S.name = e.target.value.trim().slice(0, 30); clearTimeout(root._t); root._t = setTimeout(async () => { await saveSettings(); if (cloud) social.saveProfile(); }, 500); } };
   root.onchange = async e => { if (!e.target.hasAttribute('data-restore')) return; const f = e.target.files?.[0]; if (!f) return;
@@ -54,6 +67,14 @@ export async function renderSettings(root, {applyLook, swReg}) {
     if (b.dataset.pref) { push[b.dataset.pref] = push[b.dataset.pref] === false; await social.setPushPrefs({push}); renderSettings(root, {applyLook, swReg}); }
     if (b.hasAttribute('data-quiet')) { await social.setPushPrefs({quiet: prefs.quiet === false, quietFrom: 21, quietTo: 8, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin'}); renderSettings(root, {applyLook, swReg}); }
     if (b.hasAttribute('data-install')) { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderSettings(root, {applyLook, swReg}); } else toast('Bitte im Browser-Menü „App installieren“ wählen.'); }
+    if (b.hasAttribute('data-invite')) { b.disabled = true; try { const n = $('#sInvName').value.trim(); const code = await social.createInvite(n); showInvite(code, n); renderSettings(root, {applyLook, swReg}); } catch (err) { b.disabled = false; toast('Die Einladung hat nicht geklappt.'); } }
+    if (b.dataset.showinv) showInvite(b.dataset.showinv, b.dataset.n);
+    if (b.dataset.delinv) { await social.deleteInvite(b.dataset.delinv); toast('Einladung gelöscht'); renderSettings(root, {applyLook, swReg}); }
+    if (b.hasAttribute('data-pwchange')) pwDlg();
+    if (b.dataset.newpw) { if (!confirmed(b)) return; try { const pw = await social.resetMemberPassword(b.dataset.newpw);
+      openDlg(`${dlgTop('Neues Passwort für ' + (b.dataset.n || 'Mitglied'))}<p>Sagen Sie der Person dieses Passwort. Sie kann es nach dem Anmelden unter „Ihr Konto“ ändern.</p><p class="center"><span class="code">${esc(pw)}</span></p><div class="up center"><button type="button" class="btn2" data-close>Fertig</button></div>`).onclick = e2 => { if (e2.target.closest('[data-close]')) closeDlg(); };
+      } catch (err) { toast('Das hat nicht geklappt.'); } }
+    if (b.hasAttribute('data-signout')) signOutDlg();
     if (b.hasAttribute('data-backup')) { toast('Sicherung wird erstellt …'); saveFile(await backup(), `meintag-sicherung-${new Date().toISOString().slice(0,10)}.json`); }
   };
 }
@@ -69,4 +90,58 @@ async function restore(file) {
   for (const [k, d] of Object.entries(j.media || {})) { const blob = await (await fetch(d)).blob(); await db.put('media', k, blob); }
   for (const [k, v] of Object.entries(j.days || {})) await db.put('days', k, v);
   return Object.keys(j.days || {}).length;
+}
+
+/* Invitation with QR code: to show on screen, send by WhatsApp or save as a picture. */
+async function showInvite(code, name) {
+  const {default: qrcode} = await import('../vendor/qrcode.mjs');
+  const link = inviteLink(code), qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+  const text = `${name ? 'Hallo ' + name + ', ' : ''}ich lade dich zu MeinTag ein! Einfach diesen Link öffnen und ein Konto mit E-Mail und Passwort anlegen: ${link}`;
+  const dlg = openDlg(`${dlgTop('Einladung' + (name ? ' für ' + name : ''), 'Gilt 30 Tage, für eine Person')}
+    <div class="qr">${qr.createSvgTag({cellSize: 8, margin: 2, scalable: true})}</div>
+    <p class="center">Code: <span class="code">${esc(code)}</span></p>
+    <p class="soft center">QR-Code mit der Handy-Kamera scannen lassen – oder den Link schicken.</p>
+    <div class="up center"><a class="btn2" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">Per WhatsApp schicken</a>
+      <button type="button" class="btn2 gr" data-share>Teilen</button><button type="button" class="btn2 gr" data-copy>Link kopieren</button><button type="button" class="btn2 gr" data-img>QR-Code als Bild</button></div>`);
+  dlg.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-close')) closeDlg();
+    if (b.hasAttribute('data-copy')) { try { await navigator.clipboard.writeText(text); toast('Text mit Link kopiert'); } catch (err) { toast(link); } }
+    if (b.hasAttribute('data-share')) { try { await navigator.share({title: 'Einladung zu MeinTag', text}); } catch (err) { if (err?.name !== 'AbortError') { try { await navigator.clipboard.writeText(text); toast('Text mit Link kopiert'); } catch (e2) { toast(link); } } } }
+    if (b.hasAttribute('data-img')) { const blob = await inviteCard(qr, code, name); if (!(await shareFile(blob, `meintag-einladung-${code}.png`, 'Einladung zu MeinTag'))) saveFile(blob, `meintag-einladung-${code}.png`); }
+  };
+}
+async function inviteCard(qr, code, name) {
+  const n = qr.getModuleCount(), cell = 12, pad = 60, W = n * cell + pad * 2, H = W + 230, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#111'; g.textAlign = 'center';
+  g.font = 'bold 44px "Atkinson Hyperlegible", sans-serif'; g.fillText('MeinTag', W / 2, 62);
+  g.font = '26px "Atkinson Hyperlegible", sans-serif'; g.fillText(name ? `Einladung für ${name}` : 'Einladung', W / 2, 104);
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect(pad + c * cell, 130 + r * cell, cell, cell);
+  g.font = 'bold 34px monospace'; g.fillText(code, W / 2, 130 + n * cell + 60);
+  g.font = '22px "Atkinson Hyperlegible", sans-serif'; g.fillText('Mit der Handy-Kamera scannen · gilt 30 Tage', W / 2, 130 + n * cell + 100);
+  return canvasBlob(cv, 'image/png');
+}
+function signOutDlg() {
+  const dlg = openDlg(`${dlgTop('Abmelden?')}<p>Zum Wiederkommen brauchen Sie Ihre E-Mail und Ihr Passwort.</p>
+    <p>Ihre Seiten bleiben auf diesem Gerät gespeichert. Geben Sie das Gerät weiter, löschen Sie sie lieber (vorher eine Sicherung herunterladen).</p>
+    <div class="up"><button type="button" class="btn2" data-out>Abmelden</button><button type="button" class="btn2 rd" data-wipe>Abmelden und Seiten auf diesem Gerät löschen</button><button type="button" class="btn2 gr" data-close>Abbrechen</button></div>`);
+  dlg.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-close')) return closeDlg();
+    if (b.hasAttribute('data-out') || b.hasAttribute('data-wipe')) { b.disabled = true; await social.signOut(b.hasAttribute('data-wipe')); location.replace(location.pathname + '#heute'); location.reload(); }
+  };
+}
+
+/* Second tap confirms (no browser pop-ups). */
+function confirmed(b) {
+  if (b.dataset.sure) return true;
+  b.dataset.sure = '1'; b.dataset.l0 = b.textContent; b.textContent = 'Wirklich? Nochmal tippen';
+  setTimeout(() => { delete b.dataset.sure; b.textContent = b.dataset.l0; }, 4000); return false;
+}
+function pwDlg() {
+  const dlg = openDlg(`${dlgTop('Passwort ändern')}<form data-pw><h3><label for="nPw">Neues Passwort (mindestens 6 Zeichen)</label></h3>
+    <div class="pw set-pw"><input type="password" id="nPw" autocomplete="new-password" minlength="6" required><button type="button" class="btn2 gr eye" data-eye aria-label="Passwort anzeigen">👁</button></div>
+    <div class="up"><button type="submit" class="btn2">Speichern</button><button type="button" class="btn2 gr" data-close>Abbrechen</button></div></form>`);
+  dlg.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-close')) closeDlg();
+    if (b.hasAttribute('data-eye')) { const i = $('#nPw'); i.type = i.type === 'password' ? 'text' : 'password'; } };
+  dlg.onsubmit = async e => { e.preventDefault(); const pw = $('#nPw').value; if (pw.length < 6) return toast('Mindestens 6 Zeichen, bitte.');
+    try { await social.changePassword(pw); closeDlg(); toast('Neues Passwort gespeichert'); } catch (err) { toast(/different|same/i.test(err.message) ? 'Das ist schon Ihr Passwort.' : 'Das hat nicht geklappt.'); } };
 }

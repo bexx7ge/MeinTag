@@ -39,8 +39,8 @@ async function boot() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     swRegP = navigator.serviceWorker.register('sw.js').catch(() => null);
   }
-  if (cfg.firebase && cfg.firebase.apiKey) {
-    try { const {connect} = await import('./cloud.js'); const c = await connect(cfg, () => S.name); setSocial(c); onDaySaved((day, rec) => c.syncDay(day, rec)); }
+  if (cfg.supabaseUrl && cfg.supabaseKey) {
+    try { const {connect} = await import('./cloud.js'); const c = await connect(cfg, () => S.name, n => { S.name = n; saveSettings(); }); setSocial(c); onDaySaved((day, rec) => c.syncDay(day, rec)); }
     catch (e) { console.warn(e); toast('Familie gerade nicht erreichbar – MeinTag läuft trotzdem.'); }
   }
   initPage();

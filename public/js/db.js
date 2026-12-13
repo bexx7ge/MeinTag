@@ -1,5 +1,5 @@
 /* Local storage in IndexedDB: day pages, media blobs (photos, videos) and settings.
-   Everything stays on the device; cloud.js copies it to Firebase when the family connection is on. */
+   Everything stays on the device; cloud.js copies it to Supabase when the family connection is on. */
 const DB = 'tagesseite', VER = 1;
 let dbp = null;
 function open() {
@@ -47,3 +47,5 @@ export async function preload(...vals) {
   vals.forEach(walk); await Promise.all([...ids].map(mediaUrl));
 }
 export async function persist() { try { return await navigator.storage?.persist?.(); } catch (e) { return false; } }
+/** Deletes everything stored on this device (used when signing out and wiping). */
+export async function wipe() { const d = await open(); d.close(); dbp = null; await new Promise(ok => { const r = indexedDB.deleteDatabase(DB); r.onsuccess = r.onerror = r.onblocked = () => ok(); }); }

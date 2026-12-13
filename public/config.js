@@ -1,8 +1,7 @@
-/* MeinTag – Einstellungen für die Familien-Verbindung.
-   Leer lassen = die App läuft nur auf diesem Gerät, mit einer Beispiel-Familie.
-   Ausfüllen nach Anleitung in docs/EINRICHTUNG.md (Firebase-Konsole → Projekteinstellungen → Web-App). */
+/* MeinTag – Verbindung zur Familien-Datenbank (Supabase).
+   Wird beim Veröffentlichen über GitHub automatisch ausgefüllt (siehe docs/EINRICHTUNG.md).
+   Leer = die App läuft nur auf diesem Gerät, mit einer Beispiel-Familie. */
 self.APP_CONFIG = {
-  firebase: null,
-  // firebase: { apiKey: "…", authDomain: "…", projectId: "…", storageBucket: "…", messagingSenderId: "…", appId: "…" },
-  vapidKey: "" // Firebase-Konsole → Projekteinstellungen → Cloud Messaging → Web-Push-Zertifikate → Schlüsselpaar
+  supabaseUrl: "",   // z. B. "https://abcdefghijkl.supabase.co"
+  supabaseKey: ""    // der öffentliche Schlüssel ("publishable" bzw. "anon")
 };

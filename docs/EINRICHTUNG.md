@@ -1,50 +1,59 @@
-# MeinTag einrichten
+# MeinTag einrichten (ohne Google)
 
-Dauer: etwa 30–45 Minuten, einmalig. Danach veröffentlicht GitHub jede Änderung automatisch.
+Sie brauchen dafür etwa 15 Minuten, einmalig. Danach veröffentlicht GitHub jede Änderung von selbst.
 
-## 1. Firebase-Projekt anlegen
+## 1. App bei GitHub veröffentlichen
 
-1. https://console.firebase.google.com → **Projekt hinzufügen** → Name z. B. `meintag-familie`. Google Analytics wird nicht gebraucht.
-2. **Tarif Blaze** wählen (Zahlungsmittel hinterlegen). Nötig für Cloud Functions und Speicher; bei einer Familie bleibt man meist im kostenlosen Kontingent. Unter *Nutzung und Abrechnung → Budgets* eine Budget-Warnung von z. B. 5 € einstellen.
-3. **Authentication** → *Jetzt starten* → Anbieter **Anonym** aktivieren.
-4. **Firestore Database** → *Datenbank erstellen* → Standort **europe-west3 (Frankfurt)** → Produktionsmodus.
-5. **Storage** → *Jetzt starten* → gleicher Standort.
+1. Im Repository auf **Settings → Pages** gehen.
+2. Bei **Source** „**GitHub Actions**“ wählen.
+3. Unter **Actions → Veröffentlichen → Run workflow** einmal starten.
 
-## 2. Web-App registrieren und `config.js` ausfüllen
+Nach etwa einer Minute läuft MeinTag unter **https://bexx7ge.github.io/meintag/** – noch mit einer Beispiel-Familie.
 
-1. *Projekteinstellungen* (Zahnrad) → *Allgemein* → *Meine Apps* → Symbol **</>** → Name „MeinTag“ → registrieren (Hosting-Haken nicht nötig).
-2. Die angezeigten Werte (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`) in `public/config.js` bei `firebase: { … }` eintragen und `firebase: null` löschen.
-3. *Projekteinstellungen* → **Cloud Messaging** → *Web-Konfiguration* → **Web-Push-Zertifikate** → *Schlüsselpaar generieren*. Den Schlüssel bei `vapidKey` eintragen.
+## 2. Supabase-Konto und Projekt
 
-Diese Werte sind nicht geheim; sie dürfen im Repository stehen. Geschützt wird alles durch `firestore.rules` und `storage.rules`.
+1. Auf **https://supabase.com** → **Start your project**. Anmelden mit **Continue with GitHub** (oder mit Ihrer App-E-Mail-Adresse). Ein Google-Konto ist nicht nötig.
+2. **New project**:
+   - Name: `meintag`
+   - **Database Password**: auf „Generate a password“ tippen und das Passwort **aufschreiben** (brauchen Sie in Schritt 3).
+   - Region: **Central EU (Frankfurt)**
+   - Plan: Free
+3. Warten, bis das Projekt fertig ist (1–2 Minuten).
+4. Die **Projekt-ID** finden: **Project Settings → General → Project ID** (20 kleine Buchstaben, z. B. `abcdefghijklmnopqrst`).
+5. Einen **Zugangsschlüssel** anlegen: oben rechts auf Ihr Profil → **Account preferences → Access Tokens** (oder direkt https://supabase.com/dashboard/account/tokens) → **Generate new token**, Name `github`. Den Schlüssel kopieren – er wird nur einmal angezeigt.
 
-## 3. Zugang für GitHub (automatisches Veröffentlichen)
+## 3. Supabase mit GitHub verbinden
 
-1. Google Cloud Console des Projekts öffnen: https://console.cloud.google.com/iam-admin/serviceaccounts?project=PROJEKT-ID
-2. **Dienstkonto erstellen** → Name `github-deploy` → Rollen: **Firebase Admin**, **Cloud Functions Admin**, **Service Account User**, **Artifact Registry Administrator**, **Cloud Scheduler Admin**.
-3. Beim Dienstkonto → *Schlüssel* → *Schlüssel hinzufügen* → **JSON** → Datei wird heruntergeladen.
-4. In GitHub: Repository **MeinTag** → *Settings* → *Secrets and variables* → *Actions*
-   - Reiter **Secrets** → *New repository secret*: Name `FIREBASE_SERVICE_ACCOUNT`, Wert = gesamter Inhalt der JSON-Datei.
-   - Reiter **Variables** → *New repository variable*: Name `FIREBASE_PROJECT_ID`, Wert = Projekt-ID (z. B. `meintag-familie`).
-5. Die JSON-Datei danach sicher löschen.
+Im Repository: **Settings → Secrets and variables → Actions**.
 
-## 4. Veröffentlichen
+- Reiter **Variables** → **New repository variable**
+  - Name: `SUPABASE_PROJECT_REF` – Wert: die Projekt-ID aus 2.4
+- Reiter **Secrets** → **New repository secret** (zweimal)
+  - Name: `SUPABASE_ACCESS_TOKEN` – Wert: der Zugangsschlüssel aus 2.5
+  - Name: `SUPABASE_DB_PASSWORD` – Wert: das Datenbank-Passwort aus 2.2
 
-`public/config.js` mit den Werten auf `main` hochladen (oder in GitHub direkt bearbeiten). Unter *Actions* läuft „Veröffentlichen“. Danach ist MeinTag erreichbar unter:
+Dann **Actions → Veröffentlichen → Run workflow**. Der Lauf richtet alles ein:
+Datenbank und Rechte, Speicher für Fotos und Videos, Anmeldung mit E-Mail und Passwort (ohne Bestätigungs-Mail), die Schlüssel für Push-Nachrichten, die Funktionen und die Verbindung der App.
 
-**https://PROJEKT-ID.web.app**
+## 4. Ihr Konto als Ersteller
 
-Beim ersten Mal fragt Google eventuell, ob die Cloud-Functions-APIs aktiviert werden sollen – dann den Link aus der Fehlermeldung öffnen, aktivieren und unter *Actions* „Re-run jobs“ wählen.
+1. **https://bexx7ge.github.io/meintag/** öffnen.
+2. Unten auf **„Ich habe MeinTag eingerichtet (erstes Konto)“** tippen, Name, E-Mail und Passwort eingeben.
+   **Das allererste Konto wird der Ersteller** – machen Sie das also gleich nach der Einrichtung.
+3. Unter **Einstellungen → Personen zu MeinTag einladen** einen Namen eintragen und **Einladung mit QR-Code erstellen**.
+   Den QR-Code zeigen, per WhatsApp schicken oder als Bild speichern. Jede Einladung gilt für eine Person und 30 Tage.
 
-## 5. Auf den Handys einrichten
-
-- **iPhone**: Link in **Safari** öffnen → Teilen-Symbol → **„Zum Home-Bildschirm“**. Erst danach funktionieren Benachrichtigungen (ab iOS 16.4).
-- **Android**: Link in Chrome öffnen → Menü ⋮ → **„App installieren“**.
-- In MeinTag: *Einstellungen* → Name eintragen → **Benachrichtigungen einschalten**.
-- **Familie verbinden**: Jede Person hat unter *Einstellungen* einen Einladungscode. Eine Person trägt den Code der anderen ein – fertig, beide sehen sich gegenseitig.
+Wer die Einladung öffnet, legt ein Konto mit E-Mail und Passwort an und ist automatisch mit Ihnen verbunden.
+Untereinander verbinden sich Mitglieder mit ihrem Familien-Code (Einstellungen → Familie verbinden).
 
 ## Gut zu wissen
 
-- Die Anmeldung ist anonym und an das Gerät gebunden. Wer das Handy wechselt, nutzt *Einstellungen → Sicherung* zum Mitnehmen der Seiten und verbindet die Familie mit dem Code neu.
-- Fotos werden auf 1280 Pixel verkleinert, Videos bleiben in Originalgröße (Video-Antworten max. 23 Sekunden).
-- Kosten: Hosting, Datenbank und Push sind für eine Familie praktisch kostenlos; Storage kostet nach 5 GB wenige Cent pro GB und Monat.
+- **Passwort vergessen:** Unter **Einstellungen → Mitglieder** geben Sie der Person ein neues Passwort. Sie kann es danach unter „Ihr Konto“ ändern. (E-Mails zum Zurücksetzen verschickt Supabase im kostenlosen Plan nur an Sie selbst.)
+- **iPhone:** Benachrichtigungen gehen erst, wenn MeinTag über Safari → Teilen → „Zum Home-Bildschirm“ hinzugefügt ist. Die Home-Bildschirm-App fragt einmal nach E-Mail und Passwort.
+- **Kostenloser Plan von Supabase:** 500 MB Datenbank, 1 GB Speicher für Fotos und Videos, Dateien bis 50 MB. Fotos werden verkleinert; Videos brauchen am meisten Platz. Wird es eng, kostet der Pro-Plan 25 $ im Monat.
+- **Pause nach einer Woche:** Ein kostenloses Projekt pausiert, wenn eine Woche lang niemand die App benutzt. Dann im Supabase-Dashboard auf „Restore project“ tippen.
+- **Eigene Adresse** (z. B. meintag.de): in GitHub unter Settings → Pages → Custom domain eintragen; danach „Veröffentlichen“ einmal neu starten.
+
+## Wenn etwas nicht klappt
+
+Unter **Actions** den letzten Lauf von „Veröffentlichen“ öffnen; die rote Stelle zeigt den Fehler. Häufig: ein Secret falsch kopiert (Leerzeichen am Ende) oder Pages-Quelle nicht auf „GitHub Actions“ gestellt.

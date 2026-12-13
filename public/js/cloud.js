@@ -1,111 +1,162 @@
-/* Family connection over Firebase: account, contacts by invite code, page sync, reactions, video replies, push.
-   Loaded only when config.js holds a Firebase configuration. */
-import {toast, todayK} from './util.js';
+/* Family connection over Supabase: account (e-mail and password, invitations), contacts by family code,
+   page sync, reactions, video replies and Web Push. Loaded only when config.js holds the Supabase address. */
+import {toast} from './util.js';
 import * as db from './db.js';
 import {fstate, bump} from './social.js';
 
-const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => CODE_CHARS[b % CODE_CHARS.length]).join('');
+const WEEK = 7 * 24 * 3600;
+const fail = (error, fallback) => { if (error) throw Object.assign(new Error(error.message || fallback || 'Fehler'), {code: error.code}); };
+const b64url = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
 
-export async function connect(cfg, getName) {
-  const F = await import('../vendor/firebase.js');
-  const app = F.initializeApp(cfg.firebase);
-  const auth = F.getAuth(app);
-  let fs; try { fs = F.initializeFirestore(app, cfg.emulators ? {} : {localCache: F.persistentLocalCache()}); } catch (e) { fs = F.initializeFirestore(app, {}); }
-  const st = F.getStorage(app);
-  if (cfg.emulators) { // local testing with the Firebase emulators
-    F.connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings:true}); F.connectFirestoreEmulator(fs, '127.0.0.1', 8080); F.connectStorageEmulator(st, '127.0.0.1', 9199); }
-  const user = await new Promise((ok, fail) => { const off = F.onAuthStateChanged(auth, u => { if (u) { off(); ok(u); } }); if (!auth.currentUser) F.signInAnonymously(auth).catch(fail); });
-  const uid = user.uid, D = (...p) => F.doc(fs, ...p), C = (...p) => F.collection(fs, ...p);
+export async function connect(cfg, getName, setName = () => {}) {
+  const {createClient} = await import('../vendor/supabase.js');
+  const sb = createClient(cfg.supabaseUrl, cfg.supabaseKey, {auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'meintag-auth'}});
+  let session = (await sb.auth.getSession()).data.session;
+  sb.auth.onAuthStateChange((_e, s) => { session = s; });
+  const user = () => session?.user || null;
 
-  // Profile and invite code
-  let me = (await F.getDoc(D('users', uid))).data() || {};
-  if (!me.code) { me.code = newCode(); await F.setDoc(D('users', uid), {code: me.code, name: getName() || '', created: F.serverTimestamp()}, {merge:true}); }
-  const saveProfile = async () => { const name = getName() || ''; await F.setDoc(D('users', uid), {name}, {merge:true}); await F.setDoc(D('invites', me.code), {uid, name}); };
-  await saveProfile();
+  // Sign-in and membership (see auth.js)
+  const memberRow = async () => { const {data, error} = await sb.from('members').select('*').eq('id', user().id).maybeSingle(); fail(error); return data; };
+  const isMember = async () => {
+    if (!user()) return false;
+    try { const m = await memberRow(); if (m) { await db.put('kv', 'member', user().id); return true; } await db.del('kv', 'member'); return false; }
+    catch (e) { return (await db.get('kv', 'member')) === user().id; }   // offline: trust this device
+  };
+  const h = {
+    user,
+    async signIn(email, password) { const {data, error} = await sb.auth.signInWithPassword({email, password}); fail(error); session = data.session; },
+    async signUp(email, password, name) {
+      const {data, error} = await sb.auth.signUp({email, password, options: {data: {name}}}); fail(error);
+      if (!data.session) throw Object.assign(new Error('Bitte zuerst die E-Mail bestätigen (Link in der E-Mail antippen), dann anmelden.'), {code: 'email_not_confirmed'});
+      session = data.session;
+    },
+    async signOut() { await sb.auth.signOut(); session = null; },
+    isMember,
+    async readInvite(code) { const {data, error} = await sb.rpc('invite_info', {invite_code: code}); fail(error); return data; },
+    async join(code, name) { const {error} = await sb.rpc('join_app', {invite_code: code, member_name: name || user()?.user_metadata?.name || ''}); fail(error); },
+    async becomeAdmin(name) { const {error} = await sb.rpc('become_admin', {member_name: name}); fail(error); }
+  };
+  if (!(user() && await isMember())) { const {gate} = await import('./auth.js'); await gate(h); }
+  const uid = user().id;
 
-  // Uploads: media id -> download URL, remembered on this device
+  // Profile: name from this device, or from the account on a new device
+  let me = await memberRow().catch(() => null) || {code: '', name: '', admin: false, settings: {}};
+  if (!getName() && me.name) setName(me.name);
+  const saveProfile = async () => { const name = (getName() || '').slice(0, 30); if (name && name !== me.name) { await sb.from('members').update({name}).eq('id', uid); me.name = name; } };
+  saveProfile().catch(() => {});
+
+  // Media: uploaded once to the private "media" bucket, shown with signed links
   const up = (await db.get('kv', 'uploads')) || {};
   async function upload(id, folder = 'media') {
     if (up[id]) return up[id];
     const blob = await db.getMedia(id); if (!blob) return '';
     const ext = /video/.test(blob.type) ? (/mp4/.test(blob.type) ? 'mp4' : 'webm') : 'jpg';
-    const r = F.ref(st, `users/${uid}/${folder}/${id}.${ext}`);
-    await F.uploadBytes(r, blob, {contentType: blob.type || undefined});
-    up[id] = await F.getDownloadURL(r); await db.put('kv', 'uploads', up); return up[id];
+    const path = `${uid}/${folder}/${id}.${ext}`;
+    const {error} = await sb.storage.from('media').upload(path, blob, {contentType: blob.type || undefined, upsert: true});
+    if (error && !/exists|Duplicate/i.test(error.message)) { if (/size|large/i.test(error.message)) toast('Das Video ist zu groß (höchstens 50 MB).'); throw error; }
+    up[id] = path; await db.put('kv', 'uploads', up); return path;
+  }
+  const signed = new Map();
+  async function sign(paths) {
+    const need = [...new Set(paths.filter(p => p && !signed.has(p)))];
+    if (need.length) { const {data} = await sb.storage.from('media').createSignedUrls(need, WEEK); (data || []).forEach(x => { if (x.signedUrl) signed.set(x.path, x.signedUrl); }); }
+    return p => signed.get(p) || '';
   }
   const mediaIds = slots => { const ids = new Set(); const walk = v => { if (typeof v === 'string' && /^m[0-9a-z]{8,}$/.test(v)) ids.add(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); }; walk(slots); return [...ids]; };
 
-  /** Copies a saved day page to the family (only today and later edits count as new pages). */
+  /** Copies a saved day page to the family. */
   async function syncDay(day, rec) {
     try {
-      const media = {}; for (const id of mediaIds(rec.slots)) { const u = await upload(id); if (u) media[id] = u; }
-      await F.setDoc(D('pages', `${uid}_${day}`), {owner: uid, ownerName: getName() || '', day, look: rec.look || 'klassik', slots: JSON.parse(JSON.stringify(rec.slots)), media, updatedAt: F.serverTimestamp()}, {merge:true});
+      const media = {}; for (const id of mediaIds(rec.slots)) { const p = await upload(id); if (p) media[id] = p; }
+      const {error} = await sb.from('pages').upsert({id: `${uid}_${day}`, owner_id: uid, owner_name: getName() || '', day, look: rec.look || 'klassik',
+        slots: JSON.parse(JSON.stringify(rec.slots)), media, updated_at: new Date().toISOString()});
+      fail(error);
     } catch (e) { console.warn('sync', e); }
   }
 
-  const local = (await db.get('kv', 'cloudStreak')) || {n:0, last:''};
+  const local = (await db.get('kv', 'cloudStreak')) || {n: 0, last: ''};
   const pair = other => [uid, other].sort().join('_');
-
-  async function contacts() { return (await F.getDocs(C('users', uid, 'contacts'))).docs.map(d => ({id: d.id, ...d.data()})); }
+  async function contacts() { const {data, error} = await sb.from('contacts').select('other_id, name, rel').eq('owner_id', uid).order('created_at'); fail(error); return data.map(c => ({id: c.other_id, name: c.name, rel: c.rel})); }
+  async function fed() { if (bump(local)) { await db.put('kv', 'cloudStreak', local); toast(`Ihre Flamme brennt: ${local.n} ${local.n === 1 ? 'Tag' : 'Tage'} in Folge!`); } }
+  const errText = {code_unknown: 'Diesen Code gibt es nicht. Bitte noch einmal prüfen.', own_code: 'Das ist Ihr eigener Code.'};
 
   const api = {
     mode: 'cloud', uid, code: () => me.code, saveProfile, syncDay, contacts,
+    email: () => user()?.email || '',
     myPageId: day => `${uid}_${day}`,
     canReact: pageId => !pageId.startsWith(uid + '_'),
-    async addContact(code, rel = '') {
-      code = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (code === me.code) throw new Error('Das ist Ihr eigener Code.');
-      const inv = await F.getDoc(D('invites', code)); if (!inv.exists()) throw new Error('Diesen Code gibt es nicht. Bitte noch einmal prüfen.');
-      const {uid: other, name} = inv.data();
-      await F.setDoc(D('users', uid, 'contacts', other), {name: name || 'Familie', rel, code, at: F.serverTimestamp()});
-      return name || 'Familie';
+    async addContact(code, rel = '') { const {data, error} = await sb.rpc('add_contact', {contact_code: code, relation: rel}); if (error) throw new Error(Object.entries(errText).find(([k]) => error.message.includes(k))?.[1] || 'Verbinden hat nicht geklappt.'); return data || 'Familie'; },
+    async removeContact(id) { const {error} = await sb.rpc('remove_contact', {other: id}); fail(error); },
+    async streak() {
+      try { const {data} = await sb.from('members').select('streak_count, streak_last').eq('id', uid).single();
+        if (data && (data.streak_last || '') >= (local.last || '')) return fstate({n: data.streak_count, last: data.streak_last}); } catch (e) {}
+      return fstate(local);
     },
-    async removeContact(id) { await F.deleteDoc(D('users', uid, 'contacts', id)); },
-    async streak() { try { const s = (await F.getDoc(D('users', uid))).data()?.streak; if (s && (s.lastDay || '') >= (local.last || '')) return fstate({n: s.count, last: s.lastDay}); } catch (e) {} return fstate(local); },
     async feed(day) {
-      const list = await contacts();
-      return Promise.all(list.map(async c => {
-        let page = null, flame = null;
-        try { const p = await F.getDoc(D('pages', `${c.id}_${day}`)); page = p.exists() ? p.data() : null; } catch (e) {}
-        try { const f = (await F.getDoc(D('flames', pair(c.id)))).data(); flame = f ? fstate({n: f.count, last: f.lastDay}) : {n:0, s:'off'}; } catch (e) {}
-        return {pageId: `${c.id}_${day}`, ownerId: c.id, name: page?.ownerName || c.name, rel: c.rel, look: page?.look, day, slots: page?.slots || null, media: page?.media || {}, flame};
-      }));
+      const list = await contacts(); if (!list.length) return [];
+      const ids = list.map(c => c.id);
+      const [{data: pages}, {data: flames}] = await Promise.all([
+        sb.from('pages').select('owner_id, owner_name, look, slots, media').eq('day', day).in('owner_id', ids),
+        sb.from('flames').select('pair, count, last_day').in('pair', ids.map(pair))]);
+      const by = Object.fromEntries((pages || []).map(p => [p.owner_id, p]));
+      const fl = Object.fromEntries((flames || []).map(f => [f.pair, f]));
+      const url = await sign((pages || []).flatMap(p => Object.values(p.media || {})));
+      return list.map(c => { const p = by[c.id], f = fl[pair(c.id)];
+        const media = {}; for (const [k, v] of Object.entries(p?.media || {})) media[k] = url(v);
+        return {pageId: `${c.id}_${day}`, ownerId: c.id, name: p?.owner_name || c.name, rel: c.rel, look: p?.look, day, slots: p?.slots || null, media,
+          flame: f ? fstate({n: f.count, last: f.last_day}) : {n: 0, s: 'off'}}; });
     },
     async reactions(pageId) {
-      const out = {emojis:{}, comments:[], videos:[], my:null};
+      const out = {emojis: {}, comments: [], videos: [], my: null};
       try {
-        const [rx, cm, vd] = await Promise.all(['reactions','comments','videos'].map(k => F.getDocs(F.query(C('pages', pageId, k), F.orderBy('at')))));
-        rx.docs.forEach(d => { const x = d.data(); (out.emojis[x.emoji] = out.emojis[x.emoji] || []).push(x.name || 'Jemand'); if (d.id === uid) out.my = x.emoji; });
-        cm.docs.forEach(d => { const x = d.data(); out.comments.push({name: x.name || 'Jemand', text: x.text, mine: x.author === uid}); });
-        vd.docs.forEach(d => { const x = d.data(); out.videos.push({name: x.name || 'Jemand', url: x.url, thumb: x.thumb, dur: x.dur, mine: x.author === uid}); });
+        const [rx, cm, vd] = await Promise.all(['reactions', 'comments', 'videos'].map(t => sb.from(t).select('*').eq('page_id', pageId).order('at')));
+        (rx.data || []).forEach(x => { (out.emojis[x.emoji] = out.emojis[x.emoji] || []).push(x.name || 'Jemand'); if (x.author === uid) out.my = x.emoji; });
+        (cm.data || []).forEach(x => out.comments.push({name: x.name || 'Jemand', text: x.text, mine: x.author === uid}));
+        const url = await sign((vd.data || []).flatMap(x => [x.path, x.thumb_path]));
+        (vd.data || []).forEach(x => out.videos.push({name: x.name || 'Jemand', url: url(x.path), thumb: url(x.thumb_path), dur: Number(x.dur), mine: x.author === uid}));
       } catch (e) { console.warn('reactions', e); }
       return out;
     },
     async react(pageId, emoji) {
-      const r = D('pages', pageId, 'reactions', uid); const cur = (await F.getDoc(r)).data();
-      if (cur?.emoji === emoji) await F.deleteDoc(r); else { await F.setDoc(r, {emoji, name: getName() || '', author: uid, at: F.serverTimestamp()}); await fed(); }
+      const {data: cur} = await sb.from('reactions').select('emoji').eq('page_id', pageId).eq('author', uid).maybeSingle();
+      if (cur?.emoji === emoji) { await sb.from('reactions').delete().eq('page_id', pageId).eq('author', uid); return; }
+      if (cur) { const {error} = await sb.from('reactions').update({emoji}).eq('page_id', pageId).eq('author', uid); fail(error); }
+      else { const {error} = await sb.from('reactions').insert({page_id: pageId, author: uid, emoji, name: getName() || ''}); fail(error); }
+      await fed();
     },
-    async comment(pageId, text) { await F.addDoc(C('pages', pageId, 'comments'), {author: uid, name: getName() || '', text, at: F.serverTimestamp()}); await fed(); },
+    async comment(pageId, text) { const {error} = await sb.from('comments').insert({page_id: pageId, author: uid, name: getName() || '', text}); fail(error); await fed(); },
     async videoReply(pageId, v) {
       const vid = await db.putMedia(v.blob), th = v.thumb ? await db.putMedia(v.thumb) : null;
-      const url = await upload(vid, 'replies'), thumb = th ? await upload(th, 'replies') : '';
-      await F.addDoc(C('pages', pageId, 'videos'), {author: uid, name: getName() || '', url, thumb, dur: Math.round(v.dur || 0), at: F.serverTimestamp()}); await fed();
+      const path = await upload(vid, 'replies'), thumb = th ? await upload(th, 'replies') : '';
+      const {error} = await sb.from('videos').insert({page_id: pageId, author: uid, name: getName() || '', path, thumb_path: thumb, dur: Math.min(23, Math.round(v.dur || 0))}); fail(error); await fed();
     },
-    /** Turns on push notifications for this browser (needs the VAPID key from config.js). */
+    /** Turns on Web Push for this browser (standard Push API, no Google account needed). */
     async enablePush(swReg) {
-      if (!(await F.isSupported())) throw new Error('Dieser Browser kann keine Benachrichtigungen. Auf dem iPhone: App erst zum Home-Bildschirm hinzufügen.');
+      if (!swReg || !('PushManager' in window)) throw new Error('Dieser Browser kann keine Benachrichtigungen. Auf dem iPhone: MeinTag erst zum Home-Bildschirm hinzufügen.');
       const perm = await Notification.requestPermission(); if (perm !== 'granted') throw new Error('Benachrichtigungen wurden nicht erlaubt.');
-      const m = F.getMessaging(app);
-      await new Promise((ok, fail) => { const t = setTimeout(() => fail(new Error('Keine Antwort vom Push-Dienst.')), 20000);
-        F.onRegistered(m, async fid => { clearTimeout(t); await F.setDoc(D('users', uid, 'devices', fid), {platform: 'web', ua: navigator.userAgent.slice(0, 200), at: F.serverTimestamp()}); ok(); });
-        F.register(m, {vapidKey: cfg.vapidKey, serviceWorkerRegistration: swReg}).catch(fail); });
-      F.onMessage(m, p => toast(`${p.notification?.title || ''} ${p.notification?.body || ''}`.trim()));
+      const r = await fetch(`${cfg.supabaseUrl}/functions/v1/push`, {headers: {apikey: cfg.supabaseKey}}).then(x => x.json()).catch(() => ({}));
+      if (!r.vapidPublicKey) throw new Error('Benachrichtigungen sind auf dem Server noch nicht eingerichtet.');
+      let sub = await swReg.pushManager.getSubscription();
+      if (sub && sub.options?.applicationServerKey && btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') !== r.vapidPublicKey) { await sub.unsubscribe(); sub = null; }
+      sub = sub || await swReg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64url(r.vapidPublicKey)});
+      const {error} = await sb.from('push_subscriptions').upsert({endpoint: sub.endpoint, user_id: uid, sub: sub.toJSON(), ua: navigator.userAgent.slice(0, 200)}); fail(error);
       return true;
     },
-    async setPushPrefs(prefs) { await F.setDoc(D('users', uid), {settings: prefs}, {merge:true}); },
-    async pushPrefs() { return (await F.getDoc(D('users', uid))).data()?.settings || {}; }
+    async setPushPrefs(prefs) { me.settings = {...(me.settings || {}), ...prefs}; const {error} = await sb.from('members').update({settings: me.settings}).eq('id', uid); fail(error); },
+    async pushPrefs() { return me.settings || {}; },
+
+    // Account
+    async signOut(wipe) { await sb.auth.signOut(); await db.del('kv', 'member'); await db.del('kv', 'uploads'); if (wipe) await db.wipe(); },
+    async changePassword(password) { const {error} = await sb.auth.updateUser({password}); fail(error); },
+
+    // Only for the creator: invitations and members
+    isAdmin: async () => !!me.admin,
+    async createInvite(name = '') { const {data, error} = await sb.rpc('create_invite', {for_name: name}); fail(error); return data; },
+    async invites() { const {data, error} = await sb.from('app_invites').select('*').eq('by_id', uid).order('created_at', {ascending: false}); fail(error);
+      return data.map(i => ({code: i.code, name: i.name, used: i.used, usedName: i.used_name, expires: new Date(i.expires_at)})); },
+    async deleteInvite(code) { const {error} = await sb.from('app_invites').delete().eq('code', code); fail(error); },
+    async members() { const {data, error} = await sb.rpc('member_list'); fail(error); return data; },
+    async resetMemberPassword(id) { const {data, error} = await sb.functions.invoke('admin', {body: {action: 'reset_password', user_id: id}}); fail(error); if (!data?.password) throw new Error('Das hat nicht geklappt.'); return data.password; }
   };
-  async function fed() { if (bump(local)) { await db.put('kv', 'cloudStreak', local); toast(`Ihre Flamme brennt: ${local.n} ${local.n===1?'Tag':'Tage'} in Folge!`); } }
   return api;
 }

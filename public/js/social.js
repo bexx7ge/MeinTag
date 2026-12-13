@@ -1,5 +1,5 @@
 /* Family: pages of contacts, likes, smileys, comments, video replies and flames.
-   `social` is either the demo (sample family, stored on this device) or the Firebase connection (cloud.js). */
+   `social` is either the demo (sample family, stored on this device) or the Supabase connection (cloud.js). */
 import {$, $$, esc, toast, todayK, shiftK, fmtLong, FLAME, openDlg, closeDlg, dlgTop} from './util.js';
 import {ico} from './content.js';
 import {ctxFor, tileHTML} from './tiles.js';
