@@ -39,6 +39,8 @@ export async function renderSettings(root, {applyLook, swReg}) {
     <div class="ch" data-prefs>${[['pages','Neue Seiten von Familie und Freunden'],['likes','Herzen, Smileys und Kommentare'],['videos','Video-Antworten'],['reminder','Morgens an meine Seite erinnern'],['streak','Warnen, bevor ein Stern verblasst']].map(([k,l]) => `<button type="button" data-pref="${k}" class="${push[k] !== false ? 'sel' : ''}">${push[k] !== false ? '✓ ' : ''}${l}</button>`).join('')}
     <button type="button" data-quiet class="${prefs.quiet !== false ? 'sel' : ''}">${prefs.quiet !== false ? '✓ ' : ''}Nachtruhe 21 bis 8 Uhr</button></div>`
     : '<p>Benachrichtigungen gibt es, sobald die Verbindung eingerichtet ist.</p>'}</div>
+  ${cloud ? `<div class="set"><h2>Vergangene Tage für andere sichtbar</h2><p>Mit <b>NEIN</b> sehen Familie und Freunde nur Ihre Seite von heute und gestern. Ältere Tage sehen nur Sie selbst im Kalender.</p>
+    <div class="up"><button type="button" class="btn2 ${prefs.pastVisible ? 'ok2' : 'rd'}" data-past="${prefs.pastVisible ? 1 : 0}" aria-pressed="${prefs.pastVisible ? 'true' : 'false'}">${prefs.pastVisible ? 'JA' : 'NEIN'}</button></div></div>` : ''}
   <div class="set"><h2>MeinTag auf den Home-Bildschirm</h2>${standalone() ? '<p class="ok">MeinTag ist installiert.</p>' : isIOS()
     ? '<ol class="steps"><li>Diese Seite in <b>Safari</b> öffnen.</li><li>Unten auf das <b>Teilen-Symbol</b> tippen (Quadrat mit Pfeil nach oben).</li><li><b>„Zum Home-Bildschirm“</b> wählen und „Hinzufügen“ tippen.</li></ol>'
     : `<p>Dann öffnet sich MeinTag wie eine App, auch ohne Internet.</p><div class="up"><button type="button" class="btn2" data-install>Jetzt installieren</button></div><p class="soft">Falls der Knopf nichts tut: im Browser-Menü (⋮) „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.</p>`}</div>
@@ -52,6 +54,7 @@ export async function renderSettings(root, {applyLook, swReg}) {
   root.onchange = async e => { if (!e.target.hasAttribute('data-restore')) return; const f = e.target.files?.[0]; if (!f) return;
     try { const n = await restore(f); toast(`${n} Seiten eingespielt`); } catch (err) { toast('Diese Datei ist keine MeinTag-Sicherung.'); } };
   root.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-past')) { await social.setPushPrefs({pastVisible: b.dataset.past !== '1'}); toast(b.dataset.past !== '1' ? 'Auch ältere Tage sind für andere sichtbar' : 'Andere sehen nur heute und gestern'); return renderSettings(root, {applyLook, swReg}); }
     if (b.hasAttribute('data-avpick')) return pickAvatar(async (blob, shape) => { await social.setAvatar(blob, shape); renderSettings(root, {applyLook, swReg}); });
     if (b.hasAttribute('data-avdel')) { await social.clearAvatar(); toast('Profilbild entfernt'); return renderSettings(root, {applyLook, swReg}); }
     if (b.dataset.look) { await applyLook(b.dataset.look); $$('.sw button', root).forEach(x => x.classList.toggle('sel', x === b)); toast('Design geändert'); }

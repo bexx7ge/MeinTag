@@ -112,6 +112,13 @@ async function canSee(env: Env, me: Member, owner: string) {
   const r = await env.DB.prepare("select hidden from contacts where owner_id = ? and other_id = ?").bind(owner, me.id).first<{ hidden: number }>();
   return !!r && !r.hidden; // der Besitzer kann einzelne Personen ausschließen
 }
+/** Vergangene Tage (älter als gestern) zeigt eine Person anderen nur, wenn sie das erlaubt hat. */
+async function dayOpen(env: Env, owner: string, day: string) {
+  const y = new Date(berlin().day + "T12:00:00Z"); y.setUTCDate(y.getUTCDate() - 1);
+  if (day >= y.toISOString().slice(0, 10)) return true;
+  const r = await env.DB.prepare("select settings from members where id = ?").bind(owner).first<{ settings: string }>();
+  try { return JSON.parse(r?.settings || "{}").pastVisible === true; } catch { return false; }
+}
 const bodyJson = async (req: Request) => { try { return (await req.json()) as any; } catch { throw bad("bad_request"); } };
 const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
 
@@ -354,9 +361,10 @@ async function route(c: Ctx): Promise<Response> {
     for (const x of cs) {
       // Seite nur zeigen, wenn die andere Person mich nicht ausgeschlossen hat
       const vis = await env.DB.prepare("select hidden from contacts where owner_id = ? and other_id = ?").bind(x.other_id, me.id).first<{ hidden: number }>();
-      const pg = vis && !vis.hidden ? await env.DB.prepare("select owner_name, look, slots, media from pages where id = ?").bind(`${x.other_id}_${day}`).first<any>() : null;
+      const past = !(await dayOpen(env, x.other_id, day));
+      const pg = vis && !vis.hidden && !past ? await env.DB.prepare("select owner_name, look, slots, media from pages where id = ?").bind(`${x.other_id}_${day}`).first<any>() : null;
       const fl = await env.DB.prepare("select count, last_day from flames where pair = ?").bind([me.id, x.other_id].sort().join("_")).first<any>();
-      out.push({ ownerId: x.other_id, name: x.name, rel: x.rel, avatar: x.avatar || "", shape: x.avatar_shape, flame: fl ? { count: fl.count, last_day: fl.last_day } : null,
+      out.push({ ownerId: x.other_id, name: x.name, rel: x.rel, pastHidden: past, avatar: x.avatar || "", shape: x.avatar_shape, flame: fl ? { count: fl.count, last_day: fl.last_day } : null,
         page: pg ? { owner_name: pg.owner_name, look: pg.look, slots: JSON.parse(pg.slots), media: JSON.parse(pg.media) } : null });
     }
     return json(out);
@@ -365,6 +373,7 @@ async function route(c: Ctx): Promise<Response> {
   if ((m = p.match(/^\/api\/pages\/([0-9a-f-]{36}_\d{4}-\d{2}-\d{2})\/(reactions|reaction|comments|videos)$/))) {
     const me = need(c), pageId = m[1], what = m[2];
     if (!(await canSee(env, me, ownerOf(pageId)))) throw bad("forbidden", 403);
+    if (ownerOf(pageId) !== me.id && !(await dayOpen(env, ownerOf(pageId), pageId.slice(37)))) throw bad("forbidden", 403);
     if (what === "reactions" && M === "GET") {
       const [rx, cm, vd] = await Promise.all([
         env.DB.prepare("select author, name, emoji from reactions where page_id = ? order by at").bind(pageId).all<any>(),

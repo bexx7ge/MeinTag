@@ -92,7 +92,7 @@ export async function connect(hello, getName, setName = () => {}) {
     async feed(day) {
       const list = await call('GET', '/api/feed?day=' + day);
       return list.map(c => { const p = c.page;
-        return {pageId: `${c.ownerId}_${day}`, ownerId: c.ownerId, name: p?.owner_name || c.name, rel: c.rel, avatar: mediaUrl(c.avatar), shape: c.shape, look: p?.look, day, slots: p?.slots || null, media: mapMedia(p?.media),
+        return {pageId: `${c.ownerId}_${day}`, ownerId: c.ownerId, name: p?.owner_name || c.name, rel: c.rel, avatar: mediaUrl(c.avatar), shape: c.shape, pastHidden: !!c.pastHidden, look: p?.look, day, slots: p?.slots || null, media: mapMedia(p?.media),
           flame: c.flame ? fstate({n: c.flame.count, last: c.flame.last_day}) : {n: 0, s: 'off'}}; });
     },
     async reactions(pageId) {
