@@ -63,6 +63,7 @@ export const setSocial = s => { social = s; };
 /* ---------- Reaction box (under a page) ---------- */
 export async function reactBox(pageId, el, {own = false} = {}) {
   const r = await social.reactions(pageId); const can = social.canReact(pageId);
+  if (!can) { r.comments = r.comments.filter(c => !c.mine); r.videos = r.videos.filter(v => !v.mine); } // eigene Seite: nur Reaktionen anderer
   const counts = EMOJI.map(e => [e, (r.emojis[e]||[]).length]).filter(x => x[1]);
   el.innerHTML = `
     ${counts.length ? `<div class="r sum">${counts.map(([e,n]) => `<span class="pill" title="${esc((r.emojis[e]||[]).join(', '))}">${e} ${n}</span>`).join('')}<span class="soft">${esc(Object.values(r.emojis).flat().filter((x,i,a) => a.indexOf(x)===i).slice(0,4).join(', '))}</span></div>` : (own ? '<p class="soft">Noch keine Reaktionen auf diese Seite.</p>' : '')}
