@@ -2,6 +2,7 @@
    `social` is either the demo (sample family, stored on this device) or the server connection (cloud.js). */
 import {$, $$, esc, toast, todayK, shiftK, fmtLong, FLAME, openDlg, closeDlg, dlgTop} from './util.js';
 import {ico} from './content.js';
+import {avatarHTML} from './avatar.js';
 import {ctxFor, tileHTML} from './tiles.js';
 import * as db from './db.js';
 import {recordVideo} from './media.js';
@@ -88,7 +89,7 @@ export async function renderFamily(root, day) {
   root.innerHTML = `<div class="streak"><div class="bigf ${me.s==='off'?'flame off':''}">${FLAME}</div><div class="grow"><div class="num">${me.n} ${me.n===1?'Tag':'Tage'}</div><div class="mid">Ihre Sterne-Serie</div><div>${msg}</div></div><div class="ms">${MILES.map(([n,l]) => `<span class="${me.n>=n?'got':''}">${l}</span>`).join('')}</div></div><div class="howstar"><b>So bekommen Sie Ihren Stern:</b> Reagieren Sie heute auf eine Seite aus Ihrer Familie oder von Ihren Freunden, mit einem Herz, einem Smiley, einem Kommentar oder einer Video-Antwort. Das genügt für einen Stern am Tag. Reagieren Sie an mehreren Tagen hintereinander, wächst Ihre Sterne-Serie. Lassen Sie einen Tag aus, beginnt sie von vorn.</div>
     <div class="days"><button type="button" class="b" data-fd="-1">◀ Vortag</button><b class="dlabel">${esc(fmtLong(day))}</b><button type="button" class="b" data-fd="1" ${day>=todayK()?'disabled':''}>Folgetag ▶</button></div>
     ${feed.length ? '' : `<div class="empty"><p class="big">Noch niemand verbunden.</p><p>Im Reiter <b>Familie &amp; Freunde</b> finden Sie Ihren Verbindungs-Code und können sich verbinden.</p></div>`}
-    ${feed.map((p, i) => `<section class="fr" data-look="${esc(p.look||'klassik')}" data-i="${i}"><div class="hd"><div class="in"><h2>${esc(p.name)}</h2><span class="dt">${esc(p.rel||'')}${p.flame?` <span class="flame ${p.flame.s==='off'?'off':''}" title="Herz">${FLAME}${p.flame.n}</span>`:''}</span></div></div>
+    ${feed.map((p, i) => `<section class="fr" data-look="${esc(p.look||'klassik')}" data-i="${i}"><div class="hd"><div class="in"><div class="nm">${avatarHTML(p, true)}<h2>${esc(p.name)}</h2></div><span class="dt">${esc(p.rel||'')}${p.flame?` <span class="flame ${p.flame.s==='off'?'off':''}" title="Herz">${FLAME}${p.flame.n}</span>`:''}</span></div></div>
       ${p.slots ? `<div class="grid">${p.slots.map((s, j) => tileHTML(s, j, ctxFor(day, id => p.media[id] || '', {live:true}), false)).join('')}</div>` : `<p class="empty">${esc(p.name)} hat für diesen Tag noch keine Seite.</p>`}
       ${p.slots && p.flame?.s==='warn' ? `<div class="warn">Der Stern mit ${esc(p.name)} verblasst heute, wenn Sie nicht reagieren.</div>` : ''}
       ${p.slots ? `<div class="acts" data-rx="${esc(p.pageId)}"></div>` : ''}</section>`).join('')}

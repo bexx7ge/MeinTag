@@ -5,6 +5,7 @@ import {LOOKS} from './content.js';
 import * as db from './db.js';
 import {S, saveSettings} from './store.js';
 import {social} from './social.js';
+import {avatarHTML, pickAvatar} from './avatar.js';
 
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
@@ -22,6 +23,8 @@ export async function renderSettings(root, {applyLook, swReg}) {
   const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
   root.innerHTML = `
   <div class="set"><h2><label for="sName">Ihr Name</label></h2><p>Erscheint oben auf Ihrer Seite und bei Ihrer Familie und Ihren Freunden.</p><input type="text" id="sName" value="${esc(S.name)}" placeholder="z. B. Ilse" maxlength="30"></div>
+  ${cloud && social.avatar ? `<div class="set"><h2>Ihr Profilbild</h2><p>Erscheint bei Ihrer Familie und Ihren Freunden neben Ihrem Namen. Sie können Querformat oder Hochformat wählen.</p>
+    <div class="row avrow">${avatarHTML({...social.avatar(), name: S.name}, true)}<span class="up"><button type="button" class="btn2" data-avpick>Profilbild wählen</button>${social.avatar().url ? '<button type="button" class="btn2 gr" data-avdel>Entfernen</button>' : ''}</span></div></div>` : ''}
   <div class="set"><h2>Design</h2><div class="sw">${LOOKS.map(([k,n,c]) => `<button type="button" data-look="${k}" class="${k===S.look?'sel':''}"><div class="s1" style="background:linear-gradient(90deg,${c[0]} 0 50%,${c[1]} 50% 80%,${c[2]} 80%)"></div><div class="s2">${esc(n)}</div></button>`).join('')}</div></div>
   ${admin ? `<div class="set"><h2>Personen zu MeinTag einladen</h2><p>Neue Personen kann <b>nur der Ersteller</b> (Sie) einladen. Jede Einladung gilt für eine Person und 30 Tage. Wer sie annimmt, ist automatisch mit Ihnen verbunden.</p>
     <h3><label for="sInvName">Für wen? (optional)</label></h3><input type="text" id="sInvName" placeholder="z. B. Erika" maxlength="30">
@@ -49,6 +52,8 @@ export async function renderSettings(root, {applyLook, swReg}) {
   root.onchange = async e => { if (!e.target.hasAttribute('data-restore')) return; const f = e.target.files?.[0]; if (!f) return;
     try { const n = await restore(f); toast(`${n} Seiten eingespielt`); } catch (err) { toast('Diese Datei ist keine MeinTag-Sicherung.'); } };
   root.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-avpick')) return pickAvatar(async (blob, shape) => { await social.setAvatar(blob, shape); renderSettings(root, {applyLook, swReg}); });
+    if (b.hasAttribute('data-avdel')) { await social.clearAvatar(); toast('Profilbild entfernt'); return renderSettings(root, {applyLook, swReg}); }
     if (b.dataset.look) { await applyLook(b.dataset.look); $$('.sw button', root).forEach(x => x.classList.toggle('sel', x === b)); toast('Design geändert'); }
     if (b.hasAttribute('data-push')) { try { await social.enablePush(await swReg()); toast('Benachrichtigungen sind eingeschaltet'); renderSettings(root, {applyLook, swReg}); } catch (err) { toast(err.message || 'Das hat nicht geklappt.'); } }
     if (b.dataset.pref) { push[b.dataset.pref] = push[b.dataset.pref] === false; await social.setPushPrefs({push}); renderSettings(root, {applyLook, swReg}); }

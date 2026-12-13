@@ -74,7 +74,10 @@ export async function connect(hello, getName, setName = () => {}) {
 
   const api = {
     mode: 'cloud', uid, code: () => me.code, saveProfile, syncDay,
-    contacts: () => call('GET', '/api/contacts'),
+    contacts: async () => (await call('GET', '/api/contacts')).map(c => ({...c, avatar: mediaUrl(c.avatar)})),
+    avatar: () => ({url: mediaUrl(me.avatar), shape: me.avatarShape}),
+    async setAvatar(blob, shape) { const path = await upload(await db.putMedia(blob), 'avatar'); me = (await call('PATCH', '/api/me', {avatar: path, avatarShape: shape})).me; },
+    async clearAvatar() { me = (await call('PATCH', '/api/me', {avatar: ''})).me; },
     email: () => me.email,
     myPageId: day => `${uid}_${day}`,
     canReact: pageId => !pageId.startsWith(uid + '_'),
@@ -89,7 +92,7 @@ export async function connect(hello, getName, setName = () => {}) {
     async feed(day) {
       const list = await call('GET', '/api/feed?day=' + day);
       return list.map(c => { const p = c.page;
-        return {pageId: `${c.ownerId}_${day}`, ownerId: c.ownerId, name: p?.owner_name || c.name, rel: c.rel, look: p?.look, day, slots: p?.slots || null, media: mapMedia(p?.media),
+        return {pageId: `${c.ownerId}_${day}`, ownerId: c.ownerId, name: p?.owner_name || c.name, rel: c.rel, avatar: mediaUrl(c.avatar), shape: c.shape, look: p?.look, day, slots: p?.slots || null, media: mapMedia(p?.media),
           flame: c.flame ? fstate({n: c.flame.count, last: c.flame.last_day}) : {n: 0, s: 'off'}}; });
     },
     async reactions(pageId) {

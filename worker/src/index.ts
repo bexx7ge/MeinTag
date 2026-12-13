@@ -3,7 +3,7 @@
 import { b64u, newVapid, sendPush, type Vapid } from "./push";
 
 interface Env { DB: D1Database; MEDIA: R2Bucket; ASSETS: Fetcher; ADMIN_EMAIL?: string }
-type Member = { id: string; email: string; name: string; admin: number; code: string; settings: string; streak_count: number; streak_last: string | null; pw_salt: string; pw_hash: string };
+type Member = { id: string; email: string; name: string; admin: number; code: string; settings: string; streak_count: number; streak_last: string | null; avatar: string | null; avatar_shape: string; pw_salt: string; pw_hash: string };
 type Ctx = { env: Env; req: Request; url: URL; ctx: ExecutionContext; me: Member | null };
 
 const TZ = "Europe/Berlin";
@@ -67,7 +67,7 @@ async function throttle(env: Env, email: string, ok?: boolean) {
   await env.DB.prepare("insert into kv (key, value) values (?, ?) on conflict (key) do update set value = excluded.value").bind(key, JSON.stringify(next)).run();
 }
 
-const publicMember = (m: Member) => ({ id: m.id, name: m.name, email: m.email, admin: !!m.admin, code: m.code, settings: JSON.parse(m.settings || "{}"), streak: { n: m.streak_count, last: m.streak_last } });
+const publicMember = (m: Member) => ({ id: m.id, name: m.name, email: m.email, admin: !!m.admin, code: m.code, settings: JSON.parse(m.settings || "{}"), streak: { n: m.streak_count, last: m.streak_last }, avatar: m.avatar || "", avatarShape: m.avatar_shape || "q" });
 
 async function uniqueCode(env: Env) {
   for (;;) { const c = randCode(6); if (!(await env.DB.prepare("select 1 from members where code = ?").bind(c).first())) return c; }
@@ -187,7 +187,7 @@ async function tick(env: Env) {
 // ---------- Fotos und Videos (R2) ----------
 async function putMedia(c: Ctx, path: string): Promise<Response> {
   const me = need(c);
-  if (!/^[0-9a-f-]{36}\/(media|replies)\/[A-Za-z0-9._-]{1,80}$/.test(path) || path.split("/")[0] !== me.id) throw bad("forbidden", 403);
+  if (!/^[0-9a-f-]{36}\/(media|replies|avatar)\/[A-Za-z0-9._-]{1,80}$/.test(path) || path.split("/")[0] !== me.id) throw bad("forbidden", 403);
   const type = (c.req.headers.get("Content-Type") || "").split(";")[0];
   if (!/^(image|video)\//.test(type)) throw bad("bad_type");
   const len = Number(c.req.headers.get("Content-Length") || 0);
@@ -205,7 +205,12 @@ async function putMedia(c: Ctx, path: string): Promise<Response> {
 async function getMedia(c: Ctx, path: string): Promise<Response> {
   const me = need(c);
   const owner = path.split("/")[0];
-  if (!/^[0-9a-f-]{36}$/.test(owner) || !(await canSee(c.env, me, owner))) throw bad("forbidden", 403);
+  const isAvatar = path.split("/")[1] === "avatar";
+  if (!/^[0-9a-f-]{36}$/.test(owner)) throw bad("forbidden", 403);
+  if (isAvatar) { // Profilbilder sehen alle, die miteinander verbunden sind
+    const k = owner === me.id ? 1 : await c.env.DB.prepare("select 1 from contacts where (owner_id = ? and other_id = ?) or (owner_id = ? and other_id = ?) limit 1").bind(owner, me.id, me.id, owner).first();
+    if (!k) throw bad("forbidden", 403);
+  } else if (!(await canSee(c.env, me, owner))) throw bad("forbidden", 403);
   const head = await c.env.MEDIA.head(path);
   if (!head) throw bad("not_found", 404);
   const size = head.size, h = new Headers({ "Content-Type": head.httpMetadata?.contentType || "application/octet-stream", "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=86400", ETag: head.httpEtag });
@@ -259,6 +264,12 @@ async function route(c: Ctx): Promise<Response> {
     const me = need(c), b = await bodyJson(req), st: D1PreparedStatement[] = [];
     if (typeof b.name === "string") { const n = cleanName(b.name); if (n) { st.push(env.DB.prepare("update members set name = ? where id = ?").bind(n, me.id), env.DB.prepare("update contacts set name = ? where other_id = ?").bind(n, me.id)); } }
     if (b.settings && typeof b.settings === "object") { const s = JSON.stringify({ ...JSON.parse(me.settings || "{}"), ...b.settings }); if (s.length < 4000) st.push(env.DB.prepare("update members set settings = ? where id = ?").bind(s, me.id)); }
+    if (typeof b.avatar === "string") {
+      const a = b.avatar; if (a && !new RegExp(`^${me.id}/avatar/[A-Za-z0-9._-]{1,80}$`).test(a)) throw bad("bad_request");
+      const shape = b.avatarShape === "h" ? "h" : "q";
+      st.push(env.DB.prepare("update members set avatar = ?, avatar_shape = ? where id = ?").bind(a || null, shape, me.id));
+      if (me.avatar && me.avatar !== a) c.ctx.waitUntil(env.MEDIA.delete(me.avatar));
+    }
     if (st.length) await env.DB.batch(st);
     return json({ me: publicMember((await env.DB.prepare("select * from members where id = ?").bind(me.id).first<Member>())!) });
   }
@@ -271,7 +282,7 @@ async function route(c: Ctx): Promise<Response> {
 
   if (p === "/api/contacts" && M === "GET") {
     const me = need(c);
-    return json((await env.DB.prepare("select other_id as id, name, rel, hidden from contacts where owner_id = ? order by created_at").bind(me.id).all()).results);
+    return json((await env.DB.prepare("select c.other_id as id, c.name, c.rel, c.hidden, m.avatar, m.avatar_shape as shape from contacts c join members m on m.id = c.other_id where c.owner_id = ? order by c.created_at").bind(me.id).all()).results);
   }
   if ((m = p.match(/^\/api\/contacts\/([0-9a-f-]{36})$/)) && M === "PATCH") {
     const me = need(c), b = await bodyJson(req);
@@ -334,14 +345,14 @@ async function route(c: Ctx): Promise<Response> {
   }
   if (p === "/api/feed" && M === "GET") {
     const me = need(c), day = url.searchParams.get("day") || ""; if (!isDay(day)) throw bad("bad_request");
-    const cs = (await env.DB.prepare("select other_id, name, rel from contacts where owner_id = ? order by created_at").bind(me.id).all<{ other_id: string; name: string; rel: string }>()).results;
+    const cs = (await env.DB.prepare("select c.other_id, c.name, c.rel, m.avatar, m.avatar_shape from contacts c join members m on m.id = c.other_id where c.owner_id = ? order by c.created_at").bind(me.id).all<{ other_id: string; name: string; rel: string; avatar: string | null; avatar_shape: string }>()).results;
     const out = [];
     for (const x of cs) {
       // Seite nur zeigen, wenn die andere Person mich nicht ausgeschlossen hat
       const vis = await env.DB.prepare("select hidden from contacts where owner_id = ? and other_id = ?").bind(x.other_id, me.id).first<{ hidden: number }>();
       const pg = vis && !vis.hidden ? await env.DB.prepare("select owner_name, look, slots, media from pages where id = ?").bind(`${x.other_id}_${day}`).first<any>() : null;
       const fl = await env.DB.prepare("select count, last_day from flames where pair = ?").bind([me.id, x.other_id].sort().join("_")).first<any>();
-      out.push({ ownerId: x.other_id, name: x.name, rel: x.rel, flame: fl ? { count: fl.count, last_day: fl.last_day } : null,
+      out.push({ ownerId: x.other_id, name: x.name, rel: x.rel, avatar: x.avatar || "", shape: x.avatar_shape, flame: fl ? { count: fl.count, last_day: fl.last_day } : null,
         page: pg ? { owner_name: pg.owner_name, look: pg.look, slots: JSON.parse(pg.slots), media: JSON.parse(pg.media) } : null });
     }
     return json(out);
