@@ -37,6 +37,7 @@
       </div>
       <div id="ciBar"></div>
       <div id="bgmBar" class="bgm"></div>
+      <div id="rxBar"></div>
       <div id="pubBar"></div>
       <div class="tipbar"><span class="soft">Tipp: Baustein lange halten und verschieben</span></div>
       <div class="page" id="page">
@@ -54,7 +55,7 @@
     <section class="view" id="vSet" aria-label="Einstellungen"></section>
   </main>
   <nav class="nav" aria-label="Bereiche">
-    <button type="button" data-go="heute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>Meine Seite</button>
+    <button type="button" data-go="heute"><span class="nbadge nb2" id="navHeute" hidden></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>Meine Seite</button>
     <button type="button" data-go="familie"><span class="nbadge" id="navFam" hidden></span><span class="flame" id="navFlame"></span>Beiträge</button>
     <button type="button" data-go="freunde"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.2c2.5.2 4.5 2.4 4.5 5.3"/></svg>Familie &amp; Freunde</button>
     <button type="button" data-go="chat"><span class="nbadge" id="navChat" hidden></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.6A8 8 0 1 1 21 12z"/></svg>Plaudern</button>

@@ -157,3 +157,31 @@ function openTileSheet(tile, pageId) {
   sh.onclick = e => { if (e.target.closest('[data-tx]')) return close(); const b = e.target.closest('[data-t]'); if (b) send(b.dataset.t); };
   sh.onsubmit = e => { e.preventDefault(); const i = $('input', sh), x = i.value.trim(); if (x) send(x.slice(0, 300)); };
 }
+
+/* ---------- Neue Reaktionen auf die eigene Seite (getrennt von "neuen Beiträgen") ---------- */
+const rxTotal = r => Object.values(r.emojis || {}).flat().length + r.comments.filter(c => !c.mine).length + r.videos.filter(v => !v.mine).length;
+const rxKey = day => `mt_rx_${day}`;
+export function rxBadge() {
+  const set = n => { const el = document.getElementById('navHeute'); if (el) { el.textContent = n; el.hidden = !n; } };
+  const run = async () => { try { if (social?.mode !== 'cloud') return set(0); const d = todayK(), r = await social.reactions(social.myPageId(d)), t = rxTotal(r);
+    if (document.querySelector('#vHeute.on')) { localStorage.setItem(rxKey(d), t); return set(0); }
+    set(Math.max(0, t - Number(localStorage.getItem(rxKey(d)) || 0))); } catch (e) {} };
+  rxBadge.refresh = run; clearInterval(rxBadge.t); rxBadge.t = setInterval(run, 90000); setTimeout(run, 4500);
+}
+/** Called when my own page is shown: remember what I have seen, and offer a jump to what is new. */
+export async function rxOpen(day) {
+  const bar = document.getElementById('rxBar'); if (!bar) return;
+  if (day !== todayK() || social?.mode !== 'cloud') { bar.innerHTML = ''; return; }
+  let r; try { r = await social.reactions(social.myPageId(day)); } catch (e) { return; }
+  const t = rxTotal(r), n = Math.max(0, t - Number(localStorage.getItem(rxKey(day)) || 0));
+  localStorage.setItem(rxKey(day), t); rxBadge.refresh?.();
+  if (!n) { if (!bar.dataset.keep) bar.innerHTML = ''; return; }
+  bar.dataset.keep = '1';
+  bar.innerHTML = `<button type="button" class="rxb" data-rxgo>💬 ${n} ${n === 1 ? 'neue Reaktion' : 'neue Reaktionen'} – hier ansehen</button>`;
+  bar.onclick = () => rxJump(r.comments.filter(c => !c.mine && c.tile != null).map(c => c.tile).pop());
+}
+export function rxJump(ti) {
+  const t = ti != null ? document.querySelector(`#page .tile[data-i="${ti}"]`) : null, el = t || document.getElementById('ownRx');
+  if (!el) return; el.scrollIntoView({block: 'center', behavior: 'smooth'});
+  el.classList.add('thl'); setTimeout(() => el.classList.remove('thl'), 3500);
+}
