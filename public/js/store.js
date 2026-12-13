@@ -13,15 +13,18 @@ export async function loadSettings() {
 export async function saveSettings() { try { await db.put('kv', 'settings', {...S}); } catch (e) {} }
 
 /** The page of a day. A new day takes the tile choice of the latest earlier day. */
+/** Die Kachel „Spruch zum Schmunzeln“ ist keine Standardkachel mehr; nur wenn sie noch nie bearbeitet wurde, verschwindet sie von selbst. */
+const unusedMeme = t => !(t.type === 'meme' && !Object.keys(t.data || {}).length);
 export async function getDay(day, create = true) {
   let rec = await db.get('days', day);
+  const stored = !!rec;
   if (!rec && create) {
     const all = (await db.keys('days')).filter(k => k < day).sort();
     const prev = all.length ? await db.get('days', all[all.length-1]) : null;
-    rec = {slots: (prev ? prev.slots.map(s => s.type) : DEFAULT10).map(type => ({type, data:{}})), look: S.look, createdAt: Date.now()};
+    rec = {slots: (prev ? prev.slots.filter(unusedMeme).map(s => s.type) : DEFAULT10).map(type => ({type, data:{}})), look: S.look, createdAt: Date.now()};
   }
   // Die alte Kachel „Früher war’s so“ ohne eigenen Inhalt wird zur neuen Kachel „Damals“
-  if (rec && rec.slots) rec.slots = rec.slots.filter(t => t.type !== 'clip'); // Kachel „Clip des Tages“ gibt es nicht mehr
+  if (rec && rec.slots) rec.slots = rec.slots.filter(t => t.type !== 'clip' && (!stored || unusedMeme(t))); // Kachel „Clip des Tages“ gibt es nicht mehr
   if (rec && rec.slots) rec.slots.forEach(t => { if (t.type === 'frueher' && !Object.keys(t.data || {}).length) t.type = 'damals'; });
   return rec || null;
 }
