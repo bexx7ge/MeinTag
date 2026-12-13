@@ -390,3 +390,8 @@ details.howstar{padding:8px 14px}details.howstar summary{font-weight:700;cursor:
 .nb2{background:#1565c0}
 .rxb{display:block;width:100%;min-height:52px;margin:0 0 10px;border-radius:14px;border:3px solid #1565c0;background:#e3f0ff;color:#0b2d57;font:inherit;font-weight:700}
 .thl{outline:5px solid #f5b400;outline-offset:2px;animation:thl 1.2s ease 3}@keyframes thl{50%{outline-color:#fff}}
+.clist.mem li{flex-direction:column;align-items:stretch}
+.clist.mem li>span:last-child{display:flex;flex-direction:column;gap:8px}
+.clist.mem li .btn2{width:100%;min-height:48px;padding:8px 12px;font-size:.95em}
+.clist.mem li .soft{overflow-wrap:anywhere;line-height:1.35}
+.pst{background:#fff4d6;color:#222;border:2px solid #f5b400;border-radius:12px;padding:10px 12px;line-height:1.4}.pst.ok{background:#e4f5e8;border-color:#2b6b3a}

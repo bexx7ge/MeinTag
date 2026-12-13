@@ -36,11 +36,11 @@ export async function renderSettings(root, {applyLook, swReg}) {
     <div class="up"><button type="button" class="btn2" data-invite>Einladung mit QR-Code erstellen</button></div>
     ${invites.length ? `<h3>Ihre Einladungen</h3><ul class="clist">${invites.map(i => `<li><span><b>${esc(i.name || 'Ohne Namen')}</b> · ${i.used ? `angenommen${i.usedName ? ' von ' + esc(i.usedName) : ''}` : (i.expires?.getTime?.() || 0) < Date.now() ? 'abgelaufen' : 'offen bis ' + fmtD(i.expires)}</span>${i.used ? '' : `<span><button type="button" class="btn2 gr" data-showinv="${esc(i.code)}" data-n="${esc(i.name || '')}">QR zeigen</button> <button type="button" class="btn2 gr" data-delinv="${esc(i.code)}">Löschen</button></span>`}</li>`).join('')}</ul>` : ''}</div>` : ''}
   ${admin && members.length > 1 ? `<div class="set"><h2>Mitglieder</h2><p>Hat jemand das Passwort oder die PIN vergessen, oder ist ein Zugang gesperrt? Geben Sie hier ein neues und sagen Sie es der Person.</p>
-    <ul class="clist">${members.filter(m => m.id !== social.uid).map(m => `<li><span><b>${esc(m.name || 'Ohne Namen')}</b><br><span class="soft">${m.devices ? '🔔 ' + m.devices + (m.devices === 1 ? ' Gerät' : ' Geräte') + ' für Meldungen' + (m.lastPush ? (m.lastPush.status < 300 ? ', letzte Meldung zugestellt' : `, <b>letzte Meldung abgelehnt (Code ${m.lastPush.status})</b>`) : '') : '🔕 kein Gerät für Meldungen'}<br>${m.login_name ? 'Name: ' + esc(m.login_name) + (m.locked ? ' · <b>gesperrt</b>' : '') : ''}${m.login_name && m.email ? ' · ' : ''}${esc(m.email)}</span></span><span>${m.email ? `<button type="button" class="btn2 gr" data-newpw="${esc(m.id)}" data-mail="${esc(m.email)}" data-n="${esc(m.name || '')}">Neues Passwort</button>` : ''}<button type="button" class="btn2 gr" data-ciof="${esc(m.id)}" data-n="${esc(m.name || '')}">Tägliche Frage vorschlagen</button>${m.login_name ? `<button type="button" class="btn2 gr" data-newpin="${esc(m.id)}" data-n="${esc(m.name || '')}" data-login="${esc(m.login_name)}">Neue PIN</button>` : ''}</span></li>`).join('')}</ul></div>` : ''}
+    <ul class="clist mem">${members.filter(m => m.id !== social.uid).map(m => `<li><span><b>${esc(m.name || 'Ohne Namen')}</b><br><span class="soft">${m.devices ? '🔔 ' + m.devices + (m.devices === 1 ? ' Gerät' : ' Geräte') + ' für Meldungen' + (m.lastPush ? (m.lastPush.status < 300 ? ', letzte Meldung zugestellt' : `, <b>letzte Meldung abgelehnt (Code ${m.lastPush.status})</b>`) : '') : '🔕 kein Gerät für Meldungen'}<br>${m.login_name ? 'Name: ' + esc(m.login_name) + (m.locked ? ' · <b>gesperrt</b>' : '') : ''}${m.login_name && m.email ? ' · ' : ''}${esc(m.email)}</span></span><span>${m.email ? `<button type="button" class="btn2 gr" data-newpw="${esc(m.id)}" data-mail="${esc(m.email)}" data-n="${esc(m.name || '')}">Neues Passwort</button>` : ''}<button type="button" class="btn2 gr" data-ciof="${esc(m.id)}" data-n="${esc(m.name || '')}">Tägliche Frage vorschlagen</button>${m.login_name ? `<button type="button" class="btn2 gr" data-newpin="${esc(m.id)}" data-n="${esc(m.name || '')}" data-login="${esc(m.login_name)}">Neue PIN</button>` : ''}</span></li>`).join('')}</ul></div>` : ''}
   <div class="set"><h2>Benachrichtigungen</h2>${cloud ? `
     <p>${perm === 'granted' ? 'Benachrichtigungen sind erlaubt.' : 'Damit Sie sofort sehen, wenn jemand reagiert, braucht MeinTag Ihre Erlaubnis.'}</p>
     ${isIOS() && !standalone() ? '<p class="warn">Auf dem iPhone gehen Benachrichtigungen erst, wenn MeinTag zum Home-Bildschirm hinzugefügt ist (siehe unten).</p>' : ''}
-    <div class="up"><button type="button" class="btn2 gr" data-ptest>Test-Meldung an mich senden</button></div>
+    <p class="pst" id="pushSt">Einen Moment …</p><div class="up"><button type="button" class="btn2 gr" data-ptest>Test-Meldung an mich senden</button></div>
     <div class="up"><button type="button" class="btn2" data-push>${perm === 'granted' ? 'Benachrichtigungen erneut einschalten' : 'Benachrichtigungen einschalten'}</button></div>
     <div class="ch" data-prefs>${[['pages','Neue Seiten von Familie und Freunden'],['likes','Herzen, Smileys und Kommentare'],['videos','Video-Antworten'],['chat','Neue Plauder-Nachrichten'],['checkin','Tägliche Frage „Wie geht es Ihnen?“ und Antworten'],['reminder','Morgens an meine Seite erinnern'],['streak','Warnen, bevor ein Stern verblasst']].map(([k,l]) => `<button type="button" data-pref="${k}" class="${push[k] !== false ? 'sel' : ''}">${push[k] !== false ? '✓ ' : ''}${l}</button>`).join('')}
     <button type="button" data-quiet class="${prefs.quiet === true ? 'sel' : ''}">${prefs.quiet === true ? '✓ ' : ''}Nachtruhe 21 bis 8 Uhr</button></div>`
@@ -65,6 +65,7 @@ export async function renderSettings(root, {applyLook, swReg}) {
   root.oninput = e => { if (e.target.id === 'sName') { S.name = e.target.value.trim().slice(0, 30); clearTimeout(root._t); root._t = setTimeout(async () => { await saveSettings(); if (cloud) social.saveProfile(); }, 500); } };
   root.onchange = async e => { if (!e.target.hasAttribute('data-restore')) return; const f = e.target.files?.[0]; if (!f) return;
     try { const n = await restore(f); toast(`${n} Seiten eingespielt`); } catch (err) { toast('Diese Datei ist keine MeinTag-Sicherung.'); } };
+  if (cloud) pushStatus(root, swReg).catch(() => {});
   root.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
     if (b.hasAttribute('data-past')) { await social.setPushPrefs({pastVisible: b.dataset.past !== '1'}); toast(b.dataset.past !== '1' ? 'Auch ältere Tage sind für andere sichtbar' : 'Andere sehen nur heute und gestern'); return renderSettings(root, {applyLook, swReg}); }
     if (b.hasAttribute('data-mutemusic')) { await bgm.setMuted(!bgm.muted()); return renderSettings(root, {applyLook, swReg}); }
@@ -166,4 +167,22 @@ function pwDlg() {
     if (b.hasAttribute('data-eye')) { const i = $('#nPw'); i.type = i.type === 'password' ? 'text' : 'password'; } };
   dlg.onsubmit = async e => { e.preventDefault(); const pw = $('#nPw').value; if (pw.length < 6) return toast('Mindestens 6 Zeichen, bitte.');
     try { await social.changePassword(pw); closeDlg(); toast('Neues Passwort gespeichert'); } catch (err) { toast(/different|same/i.test(err.message) ? 'Das ist schon Ihr Passwort.' : 'Das hat nicht geklappt.'); } };
+}
+
+/** Plain-language state of notifications on this device, with the next step. */
+async function pushStatus(root, swReg) {
+  const el = root.querySelector('#pushSt'); if (!el) return;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  let msg, ok = false;
+  if (!('PushManager' in window) || !('Notification' in window)) msg = ios ? '⚠ So können hier keine Meldungen ankommen. Öffnen Sie MeinTag in Safari, tippen Sie unten auf „Teilen“, dann „Zum Home-Bildschirm“, und starten Sie die App von dort.' : '⚠ Dieser Browser kann keine Meldungen anzeigen.';
+  else if (Notification.permission === 'denied') msg = ios ? '⚠ Meldungen sind für MeinTag gesperrt. Öffnen Sie die iPhone-Einstellungen, dann „Mitteilungen“, dann „MeinTag“, und schalten Sie „Mitteilungen erlauben“ ein. Danach hier erneut einschalten.' : '⚠ Meldungen sind für MeinTag gesperrt. Erlauben Sie sie in den Einstellungen Ihres Browsers für diese Seite.';
+  else if (Notification.permission === 'default') msg = 'Noch nicht eingeschaltet. Tippen Sie unten auf „Benachrichtigungen einschalten“ und dann auf „Erlauben“.';
+  else {
+    let sub = null; try { const r = await (swReg ? swReg() : null); sub = await r?.pushManager.getSubscription(); } catch (e) { /* ignore */ }
+    let n = 0; try { n = (await social.pushStatus()).devices; } catch (e) { /* ignore */ }
+    if (sub && n) { msg = '✓ Dieses Gerät ist für Meldungen angemeldet.'; ok = true; }
+    else msg = '⚠ Meldungen sind erlaubt, aber dieses Gerät ist noch nicht angemeldet. Tippen Sie unten auf „Benachrichtigungen erneut einschalten“.';
+  }
+  el.className = 'pst' + (ok ? ' ok' : ''); el.textContent = msg;
 }
