@@ -127,6 +127,22 @@ export async function connect(hello, getName, setName = () => {}) {
       await call('POST', '/api/push', {subscription: sub.toJSON()});
       return true;
     },
+    // Chat
+    chatList: () => call('GET', '/api/chat'),
+    chatMsgs: (id, after = 0) => call('GET', `/api/chat/${id}${after ? '?after=' + after : ''}`),
+    chatDelete: id => call('DELETE', '/api/chat/msg/' + id),
+    chatPrefs: (id, muted, blocked) => call('PATCH', `/api/chat/${id}/prefs`, {muted, blocked}),
+    chatUrl: mediaUrl,
+    async chatSend(id, {kind = 'text', body = '', blob = null, dur = 0}) {
+      let media = '';
+      if (blob) {
+        const t = blob.type || '', ext = kind === 'photo' ? 'jpg' : /mp4|aac/.test(t) ? 'm4a' : /ogg/.test(t) ? 'ogg' : 'webm';
+        media = `${uid}/chat/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}.${ext}`;
+        const r = await fetch('/api/media/' + media, {method: 'PUT', body: blob, headers: {'Content-Type': t || (kind === 'photo' ? 'image/jpeg' : 'audio/' + ext)}});
+        if (!r.ok) throw Object.assign(new Error('upload'), {code: r.status === 507 ? 'storage_full' : r.status === 413 ? 'too_large' : 'upload'});
+      }
+      return call('POST', '/api/chat/' + id, {kind, body, media, dur});
+    },
     async setPushPrefs(prefs) { me = (await call('PATCH', '/api/me', {settings: prefs})).me; },
     async pushPrefs() { return me.settings || {}; },
 
