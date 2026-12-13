@@ -130,9 +130,15 @@ export function customize(rec, save) {
 }
 
 export function addTile(rec, save) {
-  const dlg = openDlg(`${dlgTop('Welche Kachel soll dazukommen?', 'Mit dem ✕ an einer Kachel entfernen Sie sie wieder. Hier holen Sie sie zurück.')}${typeGrid('')}`);
-  dlg.onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-close')) return closeDlg();
-    if (b.dataset.type) { rec.slots.push({type:b.dataset.type, data:{}}); await save(); closeDlg(); toast(T[b.dataset.type].n + ' hinzugefügt'); $('#grid')?.lastElementChild?.scrollIntoView({behavior:'smooth', block:'center'}); } };
+  const pick = new Set(), keys = Object.keys(T);
+  const body = () => `${dlgTop('Welche Kacheln sollen dazukommen?', 'Tippen Sie auf alle Kacheln, die Sie möchten (✓). Dann unten auf „Übernehmen“.')}
+    <div class="ch multi">${keys.map(k => `<button type="button" data-type="${k}" aria-pressed="${pick.has(k)}" class="${pick.has(k) ? 'sel' : ''}"><span class="chk" aria-hidden="true">${pick.has(k) ? '✓' : ''}</span>${ico(T[k].i)}${esc(T[k].n)}</button>`).join('')}</div>
+    <div class="foot"><button type="button" class="btn2 gr" data-close>Abbrechen</button><button type="button" class="btn2" data-ok ${pick.size ? '' : 'disabled'}>Übernehmen${pick.size ? ` (${pick.size})` : ''}</button></div>`;
+  const dlg = openDlg(body()), keep = () => dlg.scrollTop;
+  dlg.onclick = async e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (b.hasAttribute('data-close')) return closeDlg();
+    if (b.dataset.type) { const y = keep(); pick.has(b.dataset.type) ? pick.delete(b.dataset.type) : pick.add(b.dataset.type); dlg.innerHTML = body(); dlg.scrollTop = y; return; }
+    if (b.hasAttribute('data-ok')) { const first = rec.slots.length; keys.filter(k => pick.has(k)).forEach(k => rec.slots.push({type: k, data: {}})); await save(); closeDlg();
+      toast(pick.size === 1 ? T[[...pick][0]].n + ' hinzugefügt' : `${pick.size} Kacheln hinzugefügt`); $('#grid')?.children[first]?.scrollIntoView({behavior: 'smooth', block: 'center'}); } };
 }
 
 /* ---------- Video caption studio ---------- */

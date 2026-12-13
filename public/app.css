@@ -322,3 +322,8 @@ body.dragging{cursor:grabbing;-webkit-user-select:none;user-select:none}
 .bgmb{margin:8px 0}
 .ytf{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:12px;background:#000;margin:6px 0}
 .chlink{display:inline-flex;align-items:center;min-height:48px;padding:6px 14px;border:2px solid #333;border-radius:10px;background:#fff;color:#111;font-weight:700;text-decoration:none}
+.ch.multi button{display:flex;align-items:center;gap:10px;min-height:56px;text-align:left}
+.ch.multi .chk{flex:none;width:30px;height:30px;border:3px solid currentColor;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:1.2em;background:#fff;color:#111}
+.ch.multi button.sel .chk{background:#1d6b3a;color:#fff;border-color:#1d6b3a}
+.dlg .foot .btn2[disabled]{opacity:.5}
+.ch.multi + .foot{position:sticky;bottom:0;background:#fff;padding:10px 0 calc(10px + env(safe-area-inset-bottom));border-top:2px solid #ddd;z-index:2}
