@@ -16,6 +16,9 @@ export async function derive(email, password) {
   return [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
+/** PIN: the same fixed salt for everybody; the server adds its own salt on top. */
+export const derivePin = pin => derive('pin@meintag.invalid', String(pin));
+
 async function call(method, path, body) {
   let r;
   try { r = await fetch(path, {method, headers: body !== undefined ? {'Content-Type': 'application/json'} : {}, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'same-origin'}); }
@@ -32,6 +35,8 @@ export async function connect(hello, getName, setName = () => {}) {
   const h = {
     user: () => me,
     async signIn(email, password) { me = (await call('POST', '/api/login', {email, pw: await derive(email, password)})).me; },
+    async signInPin(name, pin) { me = (await call('POST', '/api/login-pin', {name, pw: await derivePin(pin)})).me; },
+    async registerPin(name, pin, invite) { me = (await call('POST', '/api/register-pin', {name, invite, pw: await derivePin(pin)})).me; return me.loginName; },
     async register(email, password, name, invite) { me = (await call('POST', '/api/register', {email, name, invite, pw: await derive(email, password)})).me; },
     async registerAdmin(email, password, name) { me = (await call('POST', '/api/register-admin', {email, name, pw: await derive(email, password)})).me; },
     async signOut() { await call('POST', '/api/logout').catch(() => {}); me = null; },
@@ -80,6 +85,9 @@ export async function connect(hello, getName, setName = () => {}) {
     async setAvatar(blob, shape) { const path = await upload(await db.putMedia(blob), 'avatar'); me = (await call('PATCH', '/api/me', {avatar: path, avatarShape: shape})).me; },
     async clearAvatar() { me = (await call('PATCH', '/api/me', {avatar: ''})).me; },
     email: () => me.email,
+    loginName: () => me.loginName || '',
+    async setPin(pin) { me = (await call('POST', '/api/pin', {pw: await derivePin(pin)})).me; return me.loginName; },
+    async resetMemberPin(id, pin) { await call('POST', `/api/members/${id}/pin`, {pw: await derivePin(pin)}); },
     myPageId: day => `${uid}_${day}`,
     canReact: pageId => !pageId.startsWith(uid + '_'),
     /** Whether this person may see my pages. */

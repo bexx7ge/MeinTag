@@ -18,10 +18,17 @@ const MSG = {
   user_already_exists: 'Mit dieser E-Mail gibt es schon ein Konto. Bitte unten „Anmelden“ wählen.', email_exists: 'Mit dieser E-Mail gibt es schon ein Konto. Bitte unten „Anmelden“ wählen.',
   over_request_rate_limit: 'Zu viele Versuche. Bitte in ein paar Minuten noch einmal.', over_email_send_rate_limit: 'Zu viele Versuche. Bitte später noch einmal.',
   email_not_confirmed: 'Die E-Mail-Adresse ist noch nicht bestätigt. Bitte den Link in der E-Mail antippen.',
+  invalid_pin: 'Name oder PIN stimmt nicht.', pin_locked: 'Zu viele Versuche. Dieser Zugang ist gesperrt. Bitte eine Stunde warten oder den Ersteller um eine neue PIN bitten.', name_invalid: 'Bitte einen Namen mit mindestens 2 Buchstaben eintragen (nur Buchstaben, Ziffern, Leerzeichen und Bindestrich).',
   invite_invalid: 'Diese Einladung gibt es nicht mehr oder sie wurde schon benutzt. Bitte um eine neue bitten.',
   admin_exists: 'Es gibt schon einen Ersteller. Bitte um eine Einladung bitten.', not_signed_in: 'Bitte zuerst anmelden.',
   admin_email_mismatch: 'Mit dieser E-Mail-Adresse darf das erste Konto nicht angelegt werden.', name_missing: 'Bitte Ihren Namen eintragen.', network: 'Keine Internetverbindung.'
 };
+/** Returns a short German reason when a PIN is not allowed, otherwise ''. */
+export function pinProblem(pin) {
+  if (!/^\d{4}$/.test(pin)) return 'Die PIN besteht aus genau 4 Ziffern.';
+  if (/^(\d)\1{3}$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin) || ['2580', '1212', '1122', '2000', '1004', '4321', '6969', '1313', '2222'].includes(pin)) return 'Diese PIN ist zu leicht zu erraten (wie 1234 oder 0000). Bitte eine andere wählen.';
+  return '';
+}
 export function authMsg(e) {
   const k = e?.code && MSG[e.code] ? e.code : Object.keys(MSG).find(k => (e?.message || '').includes(k));
   if (k) return MSG[k];
@@ -50,22 +57,59 @@ export function gate(h) {
     const screens = {
       async login(note = '') {
         if (code && !invite) { invite = await h.readInvite(code).catch(() => null); if (invite) return screens.register(); code = ''; forgetInvite(); }
-        card('Anmelden', `${note ? `<p class="ok">${esc(note)}</p>` : '<p>Willkommen! Bitte mit Ihrer E-Mail und Ihrem Passwort anmelden.</p>'}
-          <form data-f="login"><h3><label for="gMail">E-Mail</label></h3><input type="email" id="gMail" autocomplete="username" inputmode="email" required>
-          ${pwField('Passwort', 'current-password')}
-          <div class="up"><button class="btn2" type="submit">Anmelden</button></div></form>
-          <p><button type="button" class="lnk" data-go="forgot">Passwort vergessen?</button></p>
+        card('Anmelden', `${note ? `<p class="ok">${esc(note)}</p>` : '<p>Willkommen! Wie möchten Sie sich anmelden?</p>'}
+          <div class="up"><button type="button" class="btn2" data-go="loginPin">Mit Name und PIN</button></div>
+          <div class="up"><button type="button" class="btn2 gr" data-go="loginMail">Mit E-Mail und Passwort</button></div>
           <p><button type="button" class="lnk" data-go="code">Ich habe eine Einladung bekommen</button></p>
           <p class="soft"><button type="button" class="lnk" data-go="admin">Ich habe MeinTag eingerichtet (erstes Konto)</button></p>`);
       },
+      loginPin() {
+        card('Anmelden mit Name und PIN', `<p>Geben Sie Ihren Namen und Ihre PIN ein. Groß und klein ist egal.</p>
+          <form data-f="loginPin"><h3><label for="gLogin">Ihr Name</label></h3><input type="text" id="gLogin" autocomplete="username" maxlength="24" required>
+          <h3><label for="gPin">PIN (4 Ziffern)</label></h3><div class="pw"><input type="password" id="gPin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" required>${eye('gPin')}</div>
+          <div class="up"><button class="btn2" type="submit">Anmelden</button></div></form>
+          <p><button type="button" class="lnk" data-go="forgotPin">PIN vergessen?</button></p>
+          <p><button type="button" class="lnk" data-go="login">Zurück</button></p>`);
+      },
+      forgotPin() {
+        card('PIN vergessen', `<p>Kein Problem! Fragen Sie die Person, die Sie zu MeinTag eingeladen hat. Sie kann Ihnen in MeinTag unter <b>Einstellungen → Mitglieder</b> eine neue PIN geben.</p>
+          <div class="up"><button class="btn2" type="button" data-go="loginPin">Zurück</button></div>`);
+      },
+      loginMail() {
+        card('Anmelden mit E-Mail', `<form data-f="login"><h3><label for="gMail">E-Mail</label></h3><input type="email" id="gMail" autocomplete="username" inputmode="email" required>
+          ${pwField('Passwort', 'current-password')}
+          <div class="up"><button class="btn2" type="submit">Anmelden</button></div></form>
+          <p><button type="button" class="lnk" data-go="forgot">Passwort vergessen?</button></p>
+          <p><button type="button" class="lnk" data-go="login">Zurück</button></p>`);
+      },
       register() {
         const by = invite?.by_name ? `${invite.by_name} lädt Sie zu MeinTag ein.` : 'Sie wurden zu MeinTag eingeladen.';
-        card('Willkommen bei MeinTag!', `<p><b>${esc(by)}</b> Legen Sie jetzt Ihr Konto an. E-Mail und Passwort brauchen Sie wieder, wenn Sie sich auf einem anderen Gerät anmelden – am besten aufschreiben.</p>
+        card('Willkommen bei MeinTag!', `<p><b>${esc(by)}</b> Wie sollen die anderen Sie nennen? Dazu wählen Sie eine PIN aus 4 Ziffern. Name und PIN brauchen Sie wieder, wenn Sie sich auf einem anderen Handy anmelden.</p>
+          <form data-f="registerPin"><h3><label for="gName">Ihr Name (kurz, z. B. Oma-Karin)</label></h3><input type="text" id="gName" value="${esc(invite?.name || '')}" placeholder="z. B. Ilse" maxlength="24" autocomplete="nickname" required>
+          <h3><label for="gPin">Ihre PIN (4 Ziffern)</label></h3><div class="pw"><input type="password" id="gPin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required>${eye('gPin')}</div>
+          <p class="soft">Nicht erlaubt sind leicht zu erratende PINs wie 1234 oder 0000.</p>
+          <div class="up"><button class="btn2" type="submit">Los geht’s</button></div></form>
+          <p><button type="button" class="lnk" data-go="registerMail">Lieber mit E-Mail und Passwort anmelden</button></p>
+          <p><button type="button" class="lnk" data-go="login">Ich habe schon ein Konto – anmelden</button></p>`);
+      },
+      access(name, pin, asked) {
+        const changed = asked && asked.toLowerCase() !== name.toLowerCase();
+        card('Ihr Zugang', `${changed ? `<p class="warn">„${esc(asked)}“ gab es schon. Bei uns heißen Sie deshalb <b>${esc(name)}</b>.</p>` : ''}
+          <p><b>Bitte aufschreiben oder ein Foto machen.</b> Mit diesen beiden Angaben kommen Sie auch auf einem neuen Handy wieder in Ihr MeinTag.</p>
+          <p class="acc" style="text-align:center;line-height:1.7;font-size:1.3em">Name: <b>${esc(name)}</b><br>PIN: <b>${esc(pin)}</b></p>
+          <p class="soft">Auf dem iPhone: Wenn Sie MeinTag danach auf den Home-Bildschirm legen, fragt die App einmal nach Name und PIN.</p>
+          <label class="ck"><input type="checkbox" id="gSaved"> Ich habe das gesichert</label>
+          <div class="up"><button class="btn2" type="button" data-ok disabled>Weiter</button></div>`);
+        $('#gSaved', el).onchange = e => { $('[data-ok]', el).disabled = !e.target.checked; };
+      },
+      registerMail() {
+        const by = invite?.by_name ? `${invite.by_name} lädt Sie zu MeinTag ein.` : 'Sie wurden zu MeinTag eingeladen.';
+        card('Konto mit E-Mail anlegen', `<p><b>${esc(by)}</b> E-Mail und Passwort brauchen Sie wieder, wenn Sie sich auf einem anderen Gerät anmelden – am besten aufschreiben.</p>
           <form data-f="register"><h3><label for="gName">Ihr Name</label></h3><input type="text" id="gName" value="${esc(invite?.name || '')}" placeholder="z. B. Ilse" maxlength="30" autocomplete="given-name" required>
           <h3><label for="gMail">E-Mail</label></h3><input type="email" id="gMail" autocomplete="username" inputmode="email" required>
           ${pwField('Passwort (mindestens 6 Zeichen)', 'new-password')}
           <div class="up"><button class="btn2" type="submit">Konto anlegen</button></div></form>
-          <p><button type="button" class="lnk" data-go="login">Ich habe schon ein Konto – anmelden</button></p>`);
+          <p><button type="button" class="lnk" data-go="register">Lieber mit Name und PIN</button></p>`);
       },
       code() {
         card('Einladung', `<p>Tippen Sie den Code aus Ihrer Einladung ein. Er steht unter dem QR-Code.</p>
@@ -90,6 +134,7 @@ export function gate(h) {
 
     el.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b || b.type === 'submit') return;
+      if (b.hasAttribute('data-ok')) return finish();
       if (b.dataset.eye) { const i = $('#' + b.dataset.eye, el); i.type = i.type === 'password' ? 'text' : 'password'; return; }
       if (b.dataset.go) { if (b.dataset.go === 'login') { code = ''; invite = null; forgetInvite(); } return screens[b.dataset.go](); }
     });
@@ -98,6 +143,12 @@ export function gate(h) {
       e.preventDefault(); const f = e.target.dataset.f, b = $('button[type=submit]', e.target); err(''); busy(b, true);
       try {
         if (f === 'login') { await h.signIn(val('gMail'), $('#gPw', el).value); return finish(); }
+        if (f === 'loginPin') { await h.signInPin(val('gLogin'), val('gPin')); return finish(); }
+        if (f === 'registerPin') {
+          const asked = val('gName'), pin = val('gPin'); if (!asked) throw new Error('Bitte Ihren Namen eintragen.');
+          const bad = pinProblem(pin); if (bad) throw new Error(bad);
+          const name = await h.registerPin(asked, pin, code); return screens.access(name, pin, asked);
+        }
         if (f === 'register') {
           const name = val('gName'); if (!name) throw new Error('Bitte Ihren Namen eintragen.');
           await h.register(val('gMail'), $('#gPw', el).value, name, code); return finish();

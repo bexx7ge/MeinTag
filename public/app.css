@@ -353,3 +353,4 @@ body.dragging{cursor:grabbing;-webkit-user-select:none;user-select:none}
 
 .chrow .soft,.m .soft,.m small,.recbar .soft{color:#333;opacity:1}.chead .btn2{color:#fff}
 .conv{padding-bottom:6px}
+.ck{display:flex;gap:12px;align-items:center;font-size:1.05em;margin:10px 0}.ck input{width:30px;height:30px;flex:none}

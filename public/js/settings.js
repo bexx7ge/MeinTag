@@ -1,6 +1,6 @@
 /* Settings: name, design, text size, family connection, notifications, installing, backup. */
 import {$, $$, esc, toast, saveFile, openDlg, closeDlg, dlgTop, canvasBlob, shareFile} from './util.js';
-import {inviteLink} from './auth.js';
+import {inviteLink, pinProblem} from './auth.js';
 import {LOOKS} from './content.js';
 import * as db from './db.js';
 import {S, saveSettings} from './store.js';
@@ -30,12 +30,12 @@ export async function renderSettings(root, {applyLook, swReg}) {
     <div class="up"><button type="button" class="btn2 ${bgm.muted() ? 'rd' : 'ok2'}" data-mutemusic aria-pressed="${bgm.muted()}">${bgm.muted() ? '🔇 Musik ist AUS (stumm)' : '🔊 Musik ist erlaubt'}</button></div>
     <p class="soft">Alle Musikstücke erzeugt MeinTag selbst: Pop, Rock, Schlager und weitere Stilrichtungen sind eigene Klänge, die Volks- und Weihnachtslieder sowie Beethoven und Co. sind gemeinfreie Melodien. Es gibt keine Aufnahmen bekannter Hits und keine Lizenzkosten.</p></div>
   <div class="set"><h2>Design</h2><div class="sw">${LOOKS.map(([k,n,c]) => `<button type="button" data-look="${k}" class="${k===S.look?'sel':''}"><div class="s1" style="background:linear-gradient(90deg,${c[0]} 0 50%,${c[1]} 50% 80%,${c[2]} 80%)"></div><div class="s2">${esc(n)}</div></button>`).join('')}</div></div>
-  ${admin ? `<div class="set"><h2>Personen zu MeinTag einladen</h2><p>Neue Personen kann <b>nur der Ersteller</b> (Sie) einladen. Jede Einladung gilt für eine Person und 30 Tage. Wer sie annimmt, gehört zur Gruppe: Alle erhalten eine Nachricht, und jeder entscheidet unter „Familie &amp; Freunde“ mit JA oder NEIN, wer die eigenen Seiten sehen darf. Neue Personen stehen für alle außer für Sie zuerst auf NEIN.</p>
+  ${admin ? `<div class="set"><h2>Personen zu MeinTag einladen</h2><p>Neue Personen kann <b>nur der Ersteller</b> (Sie) einladen. Jede Einladung gilt für eine Person und 7 Tage. Wer sie annimmt, gehört zur Gruppe: Alle erhalten eine Nachricht, und jeder entscheidet unter „Familie &amp; Freunde“ mit JA oder NEIN, wer die eigenen Seiten sehen darf. Neue Personen stehen für alle außer für Sie zuerst auf NEIN.</p>
     <h3><label for="sInvName">Für wen? (optional)</label></h3><input type="text" id="sInvName" placeholder="z. B. Erika" maxlength="30">
     <div class="up"><button type="button" class="btn2" data-invite>Einladung mit QR-Code erstellen</button></div>
     ${invites.length ? `<h3>Ihre Einladungen</h3><ul class="clist">${invites.map(i => `<li><span><b>${esc(i.name || 'Ohne Namen')}</b> · ${i.used ? `angenommen${i.usedName ? ' von ' + esc(i.usedName) : ''}` : (i.expires?.getTime?.() || 0) < Date.now() ? 'abgelaufen' : 'offen bis ' + fmtD(i.expires)}</span>${i.used ? '' : `<span><button type="button" class="btn2 gr" data-showinv="${esc(i.code)}" data-n="${esc(i.name || '')}">QR zeigen</button> <button type="button" class="btn2 gr" data-delinv="${esc(i.code)}">Löschen</button></span>`}</li>`).join('')}</ul>` : ''}</div>` : ''}
-  ${admin && members.length > 1 ? `<div class="set"><h2>Mitglieder</h2><p>Hat jemand das Passwort vergessen? Geben Sie hier ein neues und sagen Sie es der Person.</p>
-    <ul class="clist">${members.filter(m => m.id !== social.uid).map(m => `<li><span><b>${esc(m.name || 'Ohne Namen')}</b><br><span class="soft">${esc(m.email)}</span></span><button type="button" class="btn2 gr" data-newpw="${esc(m.id)}" data-mail="${esc(m.email)}" data-n="${esc(m.name || '')}">Neues Passwort</button></li>`).join('')}</ul></div>` : ''}
+  ${admin && members.length > 1 ? `<div class="set"><h2>Mitglieder</h2><p>Hat jemand das Passwort oder die PIN vergessen, oder ist ein Zugang gesperrt? Geben Sie hier ein neues und sagen Sie es der Person.</p>
+    <ul class="clist">${members.filter(m => m.id !== social.uid).map(m => `<li><span><b>${esc(m.name || 'Ohne Namen')}</b><br><span class="soft">${m.login_name ? 'Name: ' + esc(m.login_name) + (m.locked ? ' · <b>gesperrt</b>' : '') : ''}${m.login_name && m.email ? ' · ' : ''}${esc(m.email)}</span></span><span>${m.email ? `<button type="button" class="btn2 gr" data-newpw="${esc(m.id)}" data-mail="${esc(m.email)}" data-n="${esc(m.name || '')}">Neues Passwort</button>` : ''}${m.login_name ? `<button type="button" class="btn2 gr" data-newpin="${esc(m.id)}" data-n="${esc(m.name || '')}" data-login="${esc(m.login_name)}">Neue PIN</button>` : ''}</span></li>`).join('')}</ul></div>` : ''}
   <div class="set"><h2>Benachrichtigungen</h2>${cloud ? `
     <p>${perm === 'granted' ? 'Benachrichtigungen sind erlaubt.' : 'Damit Sie sofort sehen, wenn jemand reagiert, braucht MeinTag Ihre Erlaubnis.'}</p>
     ${isIOS() && !standalone() ? '<p class="warn">Auf dem iPhone gehen Benachrichtigungen erst, wenn MeinTag zum Home-Bildschirm hinzugefügt ist (siehe unten).</p>' : ''}
@@ -50,8 +50,11 @@ export async function renderSettings(root, {applyLook, swReg}) {
     : `<p>Dann öffnet sich MeinTag wie eine App, auch ohne Internet.</p><div class="up"><button type="button" class="btn2" data-install>Jetzt installieren</button></div><p class="soft">Falls der Knopf nichts tut: im Browser-Menü (⋮) „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.</p>`}</div>
   <div class="set"><h2>Sicherung</h2><p>Ihre Seiten, Fotos und Videos sind auf diesem Gerät gespeichert. Laden Sie ab und zu eine Sicherung herunter.</p>
     <div class="up"><button type="button" class="btn2" data-backup>Sicherung herunterladen</button><label class="btn2 gr">Sicherung einspielen<input type="file" accept=".json,application/json" data-restore></label></div></div>
-  ${cloud ? `<div class="set"><h2>Ihr Konto</h2><p>Angemeldet als <b>${esc(social.email())}</b></p>
-    <div class="up"><button type="button" class="btn2 gr" data-pwchange>Passwort ändern</button><button type="button" class="btn2 gr" data-signout>Abmelden</button></div></div>` : ''}
+  ${cloud ? `<div class="set"><h2>Ihr Konto</h2><p>Angemeldet als <b>${esc(social.email() || social.loginName())}</b></p>
+    <div class="up">${social.email() ? '<button type="button" class="btn2 gr" data-pwchange>Passwort ändern</button>' : ''}<button type="button" class="btn2 gr" data-signout>Abmelden</button></div>
+    <h3>Mein Zugang mit Name und PIN</h3>
+    <p>${social.loginName() ? `Ihr Anmeldename ist <b>${esc(social.loginName())}</b>. Auf einem neuen Handy melden Sie sich mit diesem Namen und Ihrer PIN an.` : 'Damit können Sie sich auf einem neuen Handy auch ohne E-Mail anmelden. Ihre bisherige Anmeldung funktioniert weiter wie bisher.'}</p>
+    <div class="up"><button type="button" class="btn2" data-setpin>${social.loginName() ? 'PIN ändern' : 'PIN festlegen'}</button></div></div>` : ''}
   <p class="note">MeinTag · Version 1.1 · Ihre Daten bleiben auf diesem Gerät${cloud ? ' und werden nur mit verbundenen Personen geteilt' : ''}.</p>`;
 
   root.oninput = e => { if (e.target.id === 'sName') { S.name = e.target.value.trim().slice(0, 30); clearTimeout(root._t); root._t = setTimeout(async () => { await saveSettings(); if (cloud) social.saveProfile(); }, 500); } };
@@ -71,6 +74,13 @@ export async function renderSettings(root, {applyLook, swReg}) {
     if (b.dataset.showinv) showInvite(b.dataset.showinv, b.dataset.n);
     if (b.dataset.delinv) { await social.deleteInvite(b.dataset.delinv); toast('Einladung gelöscht'); renderSettings(root, {applyLook, swReg}); }
     if (b.hasAttribute('data-pwchange')) pwDlg();
+    if (b.dataset.newpin) { if (!confirmed(b)) return; try { let pin; do { pin = String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000)); } while (pinProblem(pin)); await social.resetMemberPin(b.dataset.newpin, pin);
+      openDlg(`${dlgTop('Neue PIN für ' + (b.dataset.n || 'Mitglied'))}<p>Sagen Sie der Person Name und PIN. Eine Sperre ist damit aufgehoben. Die PIN kann nach dem Anmelden unter „Ihr Konto“ geändert werden.</p><p class="center">Name: <b>${esc(b.dataset.login)}</b><br>PIN: <span class="code">${esc(pin)}</span></p><div class="up center"><button type="button" class="btn2" data-close>Fertig</button></div>`).onclick = e2 => { if (e2.target.closest('[data-close]')) closeDlg(); renderSettings(root, {applyLook, swReg}); };
+      } catch (err) { toast('Das hat nicht geklappt.'); } }
+    if (b.hasAttribute('data-setpin')) { const dlg = openDlg(`${dlgTop(social.loginName() ? 'PIN ändern' : 'PIN festlegen')}<p>Wählen Sie 4 Ziffern. Nicht erlaubt sind leicht zu erratende PINs wie 1234 oder 0000.</p><input type="password" id="sPin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" aria-label="PIN"><p class="warn gerr" hidden></p><div class="foot"><button type="button" class="btn2 gr" data-close>Abbrechen</button><button type="button" class="btn2" data-ok>Speichern</button></div>`);
+      dlg.onclick = async e2 => { const x = e2.target.closest('button'); if (!x) return; if (x.hasAttribute('data-close')) return closeDlg();
+        if (x.hasAttribute('data-ok')) { const pin = $('#sPin', dlg).value, bad = pinProblem(pin), er = $('.gerr', dlg); if (bad) { er.textContent = bad; er.hidden = false; return; }
+          try { const name = await social.setPin(pin); dlg.innerHTML = `${dlgTop('Gespeichert')}<p><b>Bitte aufschreiben:</b></p><p class="center">Name: <b>${esc(name)}</b><br>PIN: <span class="code">${esc(pin)}</span></p><div class="up center"><button type="button" class="btn2" data-close>Fertig</button></div>`; dlg.onclick = e3 => { if (e3.target.closest('[data-close]')) { closeDlg(); renderSettings(root, {applyLook, swReg}); } }; } catch (err) { er.textContent = 'Das hat nicht geklappt. Bitte noch einmal versuchen.'; er.hidden = false; } } }; }
     if (b.dataset.newpw) { if (!confirmed(b)) return; try { const pw = await social.resetMemberPassword(b.dataset.newpw, b.dataset.mail);
       openDlg(`${dlgTop('Neues Passwort für ' + (b.dataset.n || 'Mitglied'))}<p>Sagen Sie der Person dieses Passwort. Sie kann es nach dem Anmelden unter „Ihr Konto“ ändern.</p><p class="center"><span class="code">${esc(pw)}</span></p><div class="up center"><button type="button" class="btn2" data-close>Fertig</button></div>`).onclick = e2 => { if (e2.target.closest('[data-close]')) closeDlg(); };
       } catch (err) { toast('Das hat nicht geklappt.'); } }
@@ -96,8 +106,8 @@ async function restore(file) {
 async function showInvite(code, name) {
   const {default: qrcode} = await import('../vendor/qrcode.mjs');
   const link = inviteLink(code), qr = qrcode(0, 'M'); qr.addData(link); qr.make();
-  const text = `${name ? 'Hallo ' + name + ', ' : ''}ich lade dich zu MeinTag ein! Einfach diesen Link öffnen und ein Konto mit E-Mail und Passwort anlegen: ${link}`;
-  const dlg = openDlg(`${dlgTop('Einladung' + (name ? ' für ' + name : ''), 'Gilt 30 Tage, für eine Person')}
+  const text = `${name ? 'Hallo ' + name + ', ' : ''}ich lade dich zu MeinTag ein! Ein Tipp auf diesen Link, Name und eine PIN wählen, und du bist dabei: ${link}`;
+  const dlg = openDlg(`${dlgTop('Einladung' + (name ? ' für ' + name : ''), 'Gilt 7 Tage, für eine Person')}
     <div class="qr">${qr.createSvgTag({cellSize: 8, margin: 2, scalable: true})}</div>
     <p class="center">Code: <span class="code">${esc(code)}</span></p>
     <p class="soft center">QR-Code mit der Handy-Kamera scannen lassen – oder den Link schicken.</p>

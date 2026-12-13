@@ -3,7 +3,7 @@
 import { b64u, newVapid, sendPush, type Vapid } from "./push";
 
 interface Env { DB: D1Database; MEDIA: R2Bucket; ASSETS: Fetcher; ADMIN_EMAIL?: string }
-type Member = { id: string; email: string; name: string; admin: number; code: string; settings: string; streak_count: number; streak_last: string | null; avatar: string | null; avatar_shape: string; pw_salt: string; pw_hash: string };
+type Member = { id: string; email: string; name: string; admin: number; code: string; settings: string; streak_count: number; streak_last: string | null; avatar: string | null; avatar_shape: string; login_name: string | null; pin_salt: string | null; pin_hash: string | null; pin_fails: number; pin_locked_until: number; pw_salt: string; pw_hash: string };
 type Ctx = { env: Env; req: Request; url: URL; ctx: ExecutionContext; me: Member | null };
 
 const TZ = "Europe/Berlin";
@@ -61,27 +61,38 @@ async function memberFromCookie(env: Env, req: Request): Promise<Member | null> 
   return await env.DB.prepare("select m.* from sessions s join members m on m.id = s.user_id where s.token_hash = ? and s.expires_at > ?").bind(await sha256(m[1]), Date.now()).first<Member>();
 }
 
-async function throttle(env: Env, email: string, ok?: boolean) {
+async function throttle(env: Env, email: string, ok?: boolean, limit = 8) {
   const key = "fail:" + email, row = await env.DB.prepare("select value from kv where key = ?").bind(key).first<{ value: string }>();
   const st = row ? JSON.parse(row.value) as { n: number; t: number } : { n: 0, t: 0 };
   if (Date.now() - st.t > 15 * 60e3) { st.n = 0; }
-  if (ok === undefined) { if (st.n >= 8) throw bad("over_request_rate_limit", 429); return; }
+  if (ok === undefined) { if (st.n >= limit) throw bad("over_request_rate_limit", 429); return; }
   const next = ok ? { n: 0, t: Date.now() } : { n: st.n + 1, t: Date.now() };
   await env.DB.prepare("insert into kv (key, value) values (?, ?) on conflict (key) do update set value = excluded.value").bind(key, JSON.stringify(next)).run();
 }
 
-const publicMember = (m: Member) => ({ id: m.id, name: m.name, email: m.email, admin: !!m.admin, code: m.code, settings: JSON.parse(m.settings || "{}"), streak: { n: m.streak_count, last: m.streak_last }, avatar: m.avatar || "", avatarShape: m.avatar_shape || "q" });
+const publicMember = (m: Member) => ({ id: m.id, name: m.name, email: /@pin\.invalid$/.test(m.email) ? "" : m.email, loginName: m.login_name || "", admin: !!m.admin, code: m.code, settings: JSON.parse(m.settings || "{}"), streak: { n: m.streak_count, last: m.streak_last }, avatar: m.avatar || "", avatarShape: m.avatar_shape || "q" });
 
 async function uniqueCode(env: Env) {
   for (;;) { const c = randCode(6); if (!(await env.DB.prepare("select 1 from members where code = ?").bind(c).first())) return c; }
 }
 
+/** Anmeldename: kurz, Buchstaben, Ziffern, Leerzeichen und Bindestrich. Gibt es ihn schon, wird eine Zahl angehängt. */
+const cleanLogin = (n: unknown) => { const s = String(n ?? "").replace(/\s+/g, " ").trim().slice(0, 24); if (s.length < 2 || !/^[\p{L}\p{N}][\p{L}\p{N} \-]*$/u.test(s)) throw bad("name_invalid"); return s.charAt(0).toUpperCase() + s.slice(1); };
+async function uniqueLogin(env: Env, base: string) {
+  for (let i = 1; i < 200; i++) { const cand = i === 1 ? base : `${base}-${i}`;
+    if (!(await env.DB.prepare("select 1 from members where lower(login_name) = lower(?)").bind(cand).first())) return cand; }
+  throw bad("name_invalid");
+}
 async function register(c: Ctx, body: any, admin: boolean): Promise<Response> {
-  const email = cleanEmail(body.email), name = cleanName(body.name);
+  const usePin = !admin && body.pin === true;
+  const id = crypto.randomUUID();
+  const email = usePin ? `${id}@pin.invalid` : cleanEmail(body.email);
+  const login = usePin ? await uniqueLogin(c.env, cleanLogin(body.name)) : null;
+  const name = usePin ? login! : cleanName(body.name);
   if (!validPw(body.pw)) throw bad("weak_password");
   if (!name) throw bad("name_missing");
-  if (await c.env.DB.prepare("select 1 from members where email = ?").bind(email).first()) throw bad("user_already_exists");
-  const id = crypto.randomUUID(), now = Date.now(), { salt, hash } = await hashPw(body.pw), code = await uniqueCode(c.env);
+  if (!usePin && await c.env.DB.prepare("select 1 from members where email = ?").bind(email).first()) throw bad("user_already_exists");
+  const now = Date.now(), { salt, hash } = await hashPw(body.pw), code = await uniqueCode(c.env);
   const st: D1PreparedStatement[] = [];
   let inv: any = null;
   if (admin) {
@@ -92,8 +103,8 @@ async function register(c: Ctx, body: any, admin: boolean): Promise<Response> {
     inv = await c.env.DB.prepare("select * from app_invites where code = ? and used = 0 and expires_at > ?").bind(ic, now).first();
     if (!inv) throw bad("invite_invalid");
   }
-  st.push(c.env.DB.prepare("insert into members (id, email, name, admin, code, invite, pw_salt, pw_hash, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, email, name, admin ? 1 : 0, code, inv?.code ?? null, salt, hash, now));
+  st.push(c.env.DB.prepare("insert into members (id, email, name, admin, code, invite, pw_salt, pw_hash, created_at, login_name, pin_salt, pin_hash) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, email, name, admin ? 1 : 0, code, inv?.code ?? null, usePin ? randHex(16) : salt, usePin ? randHex(32) : hash, now, login, usePin ? salt : null, usePin ? hash : null));
   if (inv) {
     st.push(c.env.DB.prepare("update app_invites set used = 1, used_by = ?, used_name = ?, used_at = ? where code = ? and used = 0").bind(id, name, now, inv.code));
     // Eine Gruppe: die neue Person ist mit allen verbunden. Nur mit dem Einlader sehen sich beide sofort (JA), alle anderen Paare starten mit NEIN.
@@ -373,6 +384,22 @@ async function route(c: Ctx): Promise<Response> {
     return r ? json(r) : json({ error: "invite_invalid" }, 404);
   }
   if (p === "/api/register" && M === "POST") return register(c, await bodyJson(req), false);
+  if (p === "/api/register-pin" && M === "POST") { const b = await bodyJson(req); return register(c, { ...b, pin: true }, false); }
+  if (p === "/api/login-pin" && M === "POST") {
+    const b = await bodyJson(req), ip = req.headers.get("CF-Connecting-IP") || "x", ipKey = "pinip:" + ip;
+    await throttle(env, ipKey, undefined, 30); // höchstens 30 Fehlversuche pro Gerät/Netz in 15 Minuten
+    const name = String(b.name ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
+    const u = name && validPw(b.pw) ? await env.DB.prepare("select * from members where lower(login_name) = lower(?)").bind(name).first<Member>() : null;
+    if (!u || !u.pin_hash) { await throttle(env, ipKey, false); throw bad("invalid_pin", 401); }
+    if (u.pin_locked_until > Date.now()) throw bad("pin_locked", 429);
+    if (!safeEq(await sha256(u.pin_salt + ":" + b.pw), u.pin_hash)) {
+      const n = u.pin_fails + 1, until = n >= 15 ? 9e15 : n >= 10 ? Date.now() + DAY : n >= 5 && n % 5 === 0 ? Date.now() + 3600e3 : 0;
+      await env.DB.prepare("update members set pin_fails = ?, pin_locked_until = ? where id = ?").bind(n, until, u.id).run();
+      await throttle(env, ipKey, false); throw bad(until > Date.now() ? "pin_locked" : "invalid_pin", until > Date.now() ? 429 : 401);
+    }
+    await env.DB.prepare("update members set pin_fails = 0, pin_locked_until = 0 where id = ?").bind(u.id).run();
+    return json({ me: publicMember(u) }, 200, { "Set-Cookie": await newSession(c, u.id) });
+  }
   if (p === "/api/register-admin" && M === "POST") return register(c, await bodyJson(req), true);
   if (p === "/api/login" && M === "POST") {
     const b = await bodyJson(req), email = cleanEmail(b.email);
@@ -404,6 +431,12 @@ async function route(c: Ctx): Promise<Response> {
     if (st.length) await env.DB.batch(st);
     return json({ me: publicMember((await env.DB.prepare("select * from members where id = ?").bind(me.id).first<Member>())!) });
   }
+  if (p === "/api/pin" && M === "POST") { // eigene PIN festlegen oder ändern (Anmeldename = mein Name, falls noch keiner da ist)
+    const me = need(c), b = await bodyJson(req); if (!validPw(b.pw)) throw bad("weak_password");
+    const login = me.login_name || await uniqueLogin(env, cleanLogin(me.name)), { salt, hash } = await hashPw(b.pw);
+    await env.DB.prepare("update members set login_name = ?, pin_salt = ?, pin_hash = ?, pin_fails = 0, pin_locked_until = 0 where id = ?").bind(login, salt, hash, me.id).run();
+    return json({ me: publicMember((await env.DB.prepare("select * from members where id = ?").bind(me.id).first<Member>())!) });
+  }
   if (p === "/api/password" && M === "POST") {
     const me = need(c), b = await bodyJson(req); if (!validPw(b.pw)) throw bad("weak_password");
     const { salt, hash } = await hashPw(b.pw);
@@ -431,14 +464,21 @@ async function route(c: Ctx): Promise<Response> {
   if (p === "/api/invites" && M === "POST") {
     const me = needAdmin(c), b = await bodyJson(req), now = Date.now();
     let code = ""; do { code = randCode(8); } while (await env.DB.prepare("select 1 from app_invites where code = ?").bind(code).first());
-    await env.DB.prepare("insert into app_invites (code, by_id, by_name, name, created_at, expires_at) values (?, ?, ?, ?, ?, ?)").bind(code, me.id, me.name, cleanName(b.name), now, now + 30 * DAY).run();
+    await env.DB.prepare("insert into app_invites (code, by_id, by_name, name, created_at, expires_at) values (?, ?, ?, ?, ?, ?)").bind(code, me.id, me.name, cleanName(b.name), now, now + 7 * DAY).run();
     return json({ code });
   }
   if ((m = p.match(/^\/api\/invites\/([A-Z0-9]{8})$/)) && M === "DELETE") {
     const me = needAdmin(c); await env.DB.prepare("delete from app_invites where code = ? and by_id = ?").bind(m[1], me.id).run(); return json({ ok: true });
   }
   if (p === "/api/members" && M === "GET") {
-    needAdmin(c); return json((await env.DB.prepare("select id, name, email, created_at from members order by created_at").all()).results);
+    needAdmin(c); return json((await env.DB.prepare("select id, name, email, login_name, (pin_locked_until > ?) as locked, created_at from members order by created_at").bind(Date.now()).all()).results.map((r: any) => ({ ...r, email: /@pin\.invalid$/.test(r.email) ? "" : r.email })));
+  }
+  if ((m = p.match(/^\/api\/members\/([0-9a-f-]{36})\/pin$/)) && M === "POST") { // Ersteller vergibt eine neue PIN (hebt auch eine Sperre auf)
+    needAdmin(c); const b = await bodyJson(req); if (!validPw(b.pw)) throw bad("weak_password");
+    if (!(await env.DB.prepare("select 1 from members where id = ? and login_name is not null").bind(m[1]).first())) throw bad("no_login_name", 404);
+    const { salt, hash } = await hashPw(b.pw);
+    await env.DB.batch([env.DB.prepare("update members set pin_salt = ?, pin_hash = ?, pin_fails = 0, pin_locked_until = 0 where id = ?").bind(salt, hash, m[1]), env.DB.prepare("delete from sessions where user_id = ?").bind(m[1])]);
+    return json({ ok: true });
   }
   if ((m = p.match(/^\/api\/members\/([0-9a-f-]{36})\/password$/)) && M === "POST") {
     needAdmin(c); const b = await bodyJson(req); if (!validPw(b.pw)) throw bad("weak_password");
