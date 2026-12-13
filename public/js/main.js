@@ -4,7 +4,7 @@ import {LOOKS} from './content.js';
 import * as db from './db.js';
 import {S, loadSettings, saveSettings, onDaySaved} from './store.js';
 import {initPage, renderPage, setDay, setLook} from './page.js';
-import {demoSocial, setSocial, social, renderFamily} from './social.js';
+import {demoSocial, setSocial, social, renderFamily, famBadge} from './social.js';
 import {initCalendar, renderCalendar} from './calendar.js';
 import {renderSettings} from './settings.js';
 import {renderFriends} from './friends.js';
@@ -52,7 +52,7 @@ async function boot() {
     catch (e) { console.warn(e); toast('Der Server ist gerade nicht erreichbar – MeinTag läuft trotzdem.'); }
   }
   const navH = () => document.documentElement.style.setProperty('--navh', ($('.nav')?.offsetHeight || 100) + 'px'); navH(); addEventListener('resize', navH); addEventListener('orientationchange', navH);
-  initPage(); chatBadge(); setTimeout(maybeOffer, 3000);
+  initPage(); chatBadge(); famBadge(); setTimeout(maybeOffer, 3000);
   initCalendar(day => { setDay(day); show('heute'); });
   $$('.nav button').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
   $('#bLook').addEventListener('click', async () => { const i = LOOKS.findIndex(l => l[0] === S.look), n = LOOKS[(i+1) % LOOKS.length]; await applyLook(n[0]); toast('Design: ' + n[1]); });

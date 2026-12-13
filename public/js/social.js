@@ -84,23 +84,40 @@ export async function reactBox(pageId, el, {own = false} = {}) {
 }
 
 /* ---------- Family view ---------- */
+let famSel = '';
+/* Red number on the tab: people who posted today and whose page I have not opened yet. */
+export function famBadge() {
+  const set = n => { const el = document.getElementById('navFam'); if (el) { el.textContent = n; el.hidden = !n; } };
+  famBadge.set = (n, day) => { if (day === todayK()) set(n); };
+  const run = async () => { try { if (social?.mode !== 'cloud') return set(0); const d = todayK(); const f = await social.feed(d); set(f.filter(p => p.slots && !localStorage.getItem(`mt_seen_${d}_${p.ownerId || p.name}`)).length); } catch (e) {} };
+  famBadge.refresh = run; clearInterval(famBadge.t); famBadge.t = setInterval(run, 90000); setTimeout(run, 3500);
+}
 export async function renderFamily(root, day) {
   const me = await social.streak();
   const msg = me.s==='ok' ? 'Prima! Sie haben heute Ihren Stern verdient.' : me.s==='warn' ? 'Heute noch eine Seite liken, kommentieren oder mit Smiley versehen – sonst verblasst Ihr Stern.' : 'Reagieren Sie heute auf eine Seite, dann verdienen Sie sich Ihren Stern für heute.';
   const feed = await social.feed(day);
-  root.innerHTML = `<div class="streak"><div class="bigf ${me.s==='off'?'flame off':''}">${FLAME}</div><div class="grow"><div class="num">${me.n} ${me.n===1?'Tag':'Tage'}</div><div class="mid">Ihre Sterne-Serie</div><div>${msg}</div></div><div class="ms">${MILES.map(([n,l]) => `<span class="${me.n>=n?'got':''}">${l}</span>`).join('')}</div></div><div class="howstar"><b>So bekommen Sie Ihren Stern:</b> Reagieren Sie heute auf eine Seite aus Ihrer Familie oder von Ihren Freunden, mit einem Herz, einem Smiley, einem Kommentar oder einer Video-Antwort. Das genügt für einen Stern am Tag. Reagieren Sie an mehreren Tagen hintereinander, wächst Ihre Sterne-Serie. Lassen Sie einen Tag aus, beginnt sie von vorn.</div>
+  const ids = feed.map((p, i) => p.ownerId || p.name);
+  const seenK = id => `mt_seen_${day}_${id}`;
+  const isNew = (p, id) => !!p.slots && !localStorage.getItem(seenK(id));
+  if (famSel && !ids.includes(famSel)) famSel = '';
+  const chips = feed.length > 1 ? `<div class="pchips" role="group" aria-label="Personen"><button type="button" class="pchip ${famSel ? '' : 'on'}" data-who="">Alle</button>${feed.map((p, i) => `<button type="button" class="pchip ${famSel === ids[i] ? 'on' : ''}" data-who="${esc(ids[i])}">${esc(p.name)}${isNew(p, ids[i]) ? '<i class="ndot" title="neu"></i>' : ''}</button>`).join('')}</div>` : '';
+  root.innerHTML = `<div class="streak slim"><div class="bigf ${me.s==='off'?'flame off':''}">${FLAME}</div><div class="grow"><div class="num">${me.n} ${me.n===1?'Tag':'Tage'} <span class="mid">Sterne-Serie</span></div><div class="sm">${msg}</div></div></div>
+    <details class="howstar"><summary>So bekommen Sie Ihren Stern</summary><p>Reagieren Sie heute auf eine Seite aus Ihrer Familie oder von Ihren Freunden, mit einem Herz, einem Smiley, einem Kommentar oder einer Video-Antwort. Das genügt für einen Stern am Tag. Reagieren Sie an mehreren Tagen hintereinander, wächst Ihre Sterne-Serie. Lassen Sie einen Tag aus, beginnt sie von vorn.</p><div class="ms">${MILES.map(([n,l]) => `<span class="${me.n>=n?'got':''}">${l}</span>`).join('')}</div></details>
     <div class="days"><button type="button" class="b" data-fd="-1">◀ Vortag</button><b class="dlabel">${esc(fmtLong(day))}</b><button type="button" class="b" data-fd="1" ${day>=todayK()?'disabled':''}>Folgetag ▶</button></div>
+    ${chips}
     ${feed.length ? '' : `<div class="empty"><p class="big">Noch niemand in Ihrer Gruppe.</p><p>Sobald Sie jemanden einladen oder eingeladen werden, erscheint die Person hier und im Reiter <b>Familie &amp; Freunde</b>.</p></div>`}
-    ${feed.map((p, i) => `<section class="fr" data-look="${esc(p.look||'klassik')}" data-i="${i}"><div class="hd"><div class="in"><div class="nm">${avatarHTML(p, true)}<h2>${esc(p.name)}</h2></div><span class="dt">${esc(p.rel||'')}${p.flame?` <span class="flame ${p.flame.s==='off'?'off':''}" title="Herz">${FLAME}${p.flame.n}</span>`:''}</span></div></div>
+    ${feed.map((p, i) => (famSel && famSel !== ids[i]) ? '' : `<section class="fr" data-look="${esc(p.look||'klassik')}" data-i="${i}"><div class="hd"><div class="in"><div class="nm">${avatarHTML(p, true)}<h2>${esc(p.name)}</h2></div><span class="dt">${isNew(p, ids[i]) ? '<b class="newt">neu</b> ' : ''}${esc(p.rel||'')}${p.flame?` <span class="flame ${p.flame.s==='off'?'off':''}" title="Herz">${FLAME}${p.flame.n}</span>`:''}</span></div></div>
       ${p.slots ? `<div class="grid">${p.slots.map((s, j) => tileHTML(s, j, ctxFor(day, id => p.media[id] || '', {live:true}), false)).join('')}</div>` : `<p class="empty">${p.pastHidden ? `${esc(p.name)} zeigt ältere Tage nicht.` : `Von ${esc(p.name)} gibt es für diesen Tag hier noch nichts zu sehen.`}</p>`}
       ${p.slots && p.flame?.s==='warn' ? `<div class="warn">Der Stern mit ${esc(p.name)} verblasst heute, wenn Sie nicht reagieren.</div>` : ''}
       ${p.slots && p.bgm ? `<button type="button" class="btn2 gr bgmb" data-bgm="${+p.bgm}">♪ Musik der Seite abspielen</button>` : ''}
       ${p.slots ? `<div class="acts" data-rx="${esc(p.pageId)}"></div>` : ''}</section>`).join('')}
     ${social.mode==='demo' ? '<p class="note">Beispielpersonen: So sieht es aus, sobald Ihre Familie verbunden ist (Reiter Familie &amp; Freunde).</p>' : ''}`;
   // seed shift so sample pages differ from each other
-  feed.forEach((p, i) => { if (p.seedShift && p.slots) { const c = ctxFor(day, id => p.media[id] || '', {live:true}); c.seed += p.seedShift; $(`.fr[data-i="${i}"] .grid`, root).innerHTML = p.slots.map((s, j) => tileHTML(s, j, c, false)).join(''); } });
+  feed.forEach((p, i) => { if (p.seedShift && (!famSel || famSel === ids[i]) && p.slots) { const c = ctxFor(day, id => p.media[id] || '', {live:true}); c.seed += p.seedShift; $(`.fr[data-i="${i}"] .grid`, root).innerHTML = p.slots.map((s, j) => tileHTML(s, j, c, false)).join(''); } });
   $$('[data-rx]', root).forEach(el => reactBox(el.dataset.rx, el));
   const bl = () => $$('[data-bgm]', root).forEach(x => { x.textContent = bgm.playing() === +x.dataset.bgm ? '■ Musik stoppen' : '♪ Musik der Seite abspielen'; });
   root._off?.(); root._off = bgm.onBgm(bl); bl();
-  root.onclick = e => { const m = e.target.closest('[data-bgm]'); if (m) { if (bgm.muted()) return toast('Die Musik ist stumm geschaltet (Einstellungen oder Reiter „Meine Seite“).'); bgm.toggle(+m.dataset.bgm); return; } const b = e.target.closest('[data-fd]'); if (b) renderFamily(root, shiftK(day, +b.dataset.fd)); };
+  feed.forEach((p, i) => { if (p.slots && (!famSel || famSel === ids[i])) localStorage.setItem(seenK(ids[i]), '1'); });
+  famBadge.refresh?.();
+  root.onclick = e => { const w = e.target.closest('[data-who]'); if (w) { famSel = w.dataset.who; renderFamily(root, day); return; } const m = e.target.closest('[data-bgm]'); if (m) { if (bgm.muted()) return toast('Die Musik ist stumm geschaltet (Einstellungen oder Reiter „Meine Seite“).'); bgm.toggle(+m.dataset.bgm); return; } const b = e.target.closest('[data-fd]'); if (b) renderFamily(root, shiftK(day, +b.dataset.fd)); };
 }
