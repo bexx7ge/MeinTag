@@ -1,4 +1,5 @@
 /* "Heute": the page of a day, its tiles, reactions on it and the export as an image. */
+import {drawTree} from './sheet.js';
 import {dayState, $, esc, toast, todayK, shiftK, fmtLong, openDlg, closeDlg, dlgTop, saveFile, shareFile, canvasBlob} from './util.js';
 import {ctxFor, tileHTML, T} from './tiles.js';
 import * as db from './db.js';
@@ -130,8 +131,7 @@ async function inlineImages(slots) {
   const map = {}; await Promise.all([...ids].map(async id => { try { const b = await db.getMedia(id); if (b && /^image\//.test(b.type || '')) map[id] = await blobToUrl(b); } catch (e) {} })); return map;
 }
 const withTimeout = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
-export async function pageCanvas(day, record, look, {photos = true} = {}) {
-  if (!window.html2canvas) throw new Error('html2canvas fehlt');
+export async function pageCanvas(day, record, look, {photos = true, quality = 1, cancel = {}} = {}) {
   const map = photos ? await inlineImages(record.slots) : {};
   const host = document.createElement('div'); host.style.cssText = 'position:absolute;left:-30000px;top:0;pointer-events:none;';
   const wrap = document.createElement('div'); wrap.className = 'app'; wrap.dataset.look = look; wrap.style.minHeight = '0';
@@ -151,18 +151,28 @@ export async function pageCanvas(day, record, look, {photos = true} = {}) {
     if (L) { el.style.height = H + 'px'; el.style.display = 'flex'; el.style.flexDirection = 'column'; grid.style.flex = '1'; grid.style.gridAutoRows = '1fr'; }
     else { L = 2400; cols = 4; fit(L, cols); }
     tiles.forEach(t => { t.style.justifyContent = 'center'; });
-    const cv = await withTimeout(window.html2canvas(el, {scale: A4W_PX / L, width: L, height: el.offsetHeight, backgroundColor: getComputedStyle(wrap).backgroundColor, logging: false, imageTimeout: 8000}), 40000);
-    if (cv.height <= Math.round(A4W_PX * A4H) + 2) return cv;
+    if (cancel.stop) throw new Error('abgebrochen');
+    const sc = A4W_PX * quality / L, Hh = el.offsetHeight;
+    const cv = document.createElement('canvas'); cv.width = Math.round(L * sc); cv.height = Math.round(Hh * sc); const g = cv.getContext('2d'); if (!g) throw new Error('canvas');
+    g.fillStyle = getComputedStyle(wrap).backgroundColor; g.fillRect(0, 0, cv.width, cv.height);
+    await withTimeout(drawTree(el, g, sc, cancel), 20000);
+    const OW = Math.round(A4W_PX * quality), OH = Math.round(OW * A4H);
+    if (cv.height <= OH + 2) return cv;
     // Still taller than one sheet (very many tiles): shrink onto an A4 sheet.
-    const out = document.createElement('canvas'); out.width = A4W_PX; out.height = Math.round(A4W_PX * A4H); const g = out.getContext('2d');
-    g.fillStyle = getComputedStyle(wrap).backgroundColor; g.fillRect(0, 0, out.width, out.height); const k = out.height / cv.height; g.drawImage(cv, (out.width - cv.width * k) / 2, 0, cv.width * k, out.height); return out; }
+    const out = document.createElement('canvas'); out.width = OW; out.height = OH; const g2 = out.getContext('2d');
+    g2.fillStyle = getComputedStyle(wrap).backgroundColor; g2.fillRect(0, 0, out.width, out.height); const k = out.height / cv.height; g2.drawImage(cv, (out.width - cv.width * k) / 2, 0, cv.width * k, out.height); return out; }
   finally { host.remove(); }
 }
 
-async function exportImage(photos = true) {
-  const dlg = openDlg(`${dlgTop('Seite als Bild')}<p class="busy">Bild wird erstellt … das dauert bis zu einer halben Minute.</p>`);
+let expJob = null;
+async function exportImage(photos = true, quality = 1) {
+  if (expJob) expJob.stop = true; const job = expJob = {stop: false};
+  const dlg = openDlg(`${dlgTop('Seite als Bild')}<p class="busy">Bild wird erstellt …</p>`, () => { job.stop = true; });
+  dlg.onclick = e => { if (e.target.closest('[data-close]')) closeDlg(); };
   try {
-    const cv = await pageCanvas(cur, rec, rec.look || S.look, {photos}); const blob = await canvasBlob(cv); if (!blob) throw new Error('leer'); const url = URL.createObjectURL(blob);
+    await new Promise(r => setTimeout(r, 30));
+    const cv = await pageCanvas(cur, rec, rec.look || S.look, {photos, quality, cancel: job}); if (job.stop) return;
+    const blob = await withTimeout(canvasBlob(cv), 15000); if (!blob) throw new Error('leer'); if (job.stop) return; const url = URL.createObjectURL(blob);
     const name = `meintag-${cur}.jpg`;
     dlg.innerHTML = `${dlgTop('Ihre Tagesseite als Bild (DIN A4)')}${photos ? '' : '<p class="soft">Dieses Bild ist ohne Fotos entstanden.</p>'}<img class="shot" src="${url}" alt="Vorschau der Tagesseite">
       <div class="foot"><button type="button" class="btn2" data-share>Teilen (z. B. WhatsApp-Status)</button><button type="button" class="btn2 gr" data-save>Bild speichern</button></div>
@@ -171,7 +181,7 @@ async function exportImage(photos = true) {
     dlg.onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-close')) return closeDlg();
       if (b.hasAttribute('data-share')) { if (!(await shareFile(blob, name, 'Mein Tag'))) { toast('Teilen geht hier nicht – das Bild wird gespeichert.'); saveFile(blob, name); } }
       if (b.hasAttribute('data-save')) saveFile(blob, name); };
-  } catch (err) { console.error(err);
+  } catch (err) { if (job.stop) return; console.error(err);
     dlg.innerHTML = `${dlgTop('Seite als Bild')}<p>Das Bild ließ sich nicht erstellen${err.message === 'timeout' ? ' (es dauerte zu lange)' : ''}.</p><div class="foot"><button type="button" class="btn2" data-again>Noch einmal versuchen</button>${photos ? '<button type="button" class="btn2 gr" data-nophoto>Ohne Fotos versuchen</button>' : ''}</div>`;
-    dlg.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-close')) return closeDlg(); if (b.hasAttribute('data-again')) exportImage(photos); if (b.hasAttribute('data-nophoto')) exportImage(false); }; }
+    dlg.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-close')) return closeDlg(); if (b.hasAttribute('data-again')) exportImage(photos, quality === 1 ? .75 : quality); if (b.hasAttribute('data-nophoto')) exportImage(false, .75); }; }
 }
