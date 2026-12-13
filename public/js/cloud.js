@@ -81,8 +81,6 @@ export async function connect(hello, getName, setName = () => {}) {
     email: () => me.email,
     myPageId: day => `${uid}_${day}`,
     canReact: pageId => !pageId.startsWith(uid + '_'),
-    async addContact(code, rel = '') { try { return (await call('POST', '/api/contacts', {code, rel})).name || 'Familie und Freunde'; } catch (e) { throw new Error(errText[e.code] || 'Verbinden hat nicht geklappt.'); } },
-    removeContact: id => call('DELETE', '/api/contacts/' + id),
     /** Whether this person may see my pages. */
     setVisible: (id, visible) => call('PATCH', '/api/contacts/' + id, {hidden: !visible}),
     async streak() {

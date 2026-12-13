@@ -93,12 +93,17 @@ async function register(c: Ctx, body: any, admin: boolean): Promise<Response> {
     .bind(id, email, name, admin ? 1 : 0, code, inv?.code ?? null, salt, hash, now));
   if (inv) {
     st.push(c.env.DB.prepare("update app_invites set used = 1, used_by = ?, used_name = ?, used_at = ? where code = ? and used = 0").bind(id, name, now, inv.code));
-    st.push(c.env.DB.prepare("insert or ignore into contacts (owner_id, other_id, name, created_at) values (?, ?, ?, ?)").bind(id, inv.by_id, inv.by_name, now));
-    st.push(c.env.DB.prepare("insert or ignore into contacts (owner_id, other_id, name, created_at) values (?, ?, ?, ?)").bind(inv.by_id, id, name, now));
+    // Eine Gruppe: die neue Person ist mit allen verbunden. Nur mit dem Einlader sehen sich beide sofort (JA), alle anderen Paare starten mit NEIN.
+    st.push(c.env.DB.prepare("insert or ignore into contacts (owner_id, other_id, name, created_at, hidden) select ?, id, name, ?, case when id = ? then 0 else 1 end from members where id <> ?").bind(id, now, inv.by_id, id));
+    st.push(c.env.DB.prepare("insert or ignore into contacts (owner_id, other_id, name, created_at, hidden) select id, ?, ?, ?, case when id = ? then 0 else 1 end from members where id <> ?").bind(id, name, now, inv.by_id, id));
   }
   await c.env.DB.batch(st);
   const cookie = await newSession(c, id);
-  if (inv) c.ctx.waitUntil(notify(c.env, inv.by_id, "pages", `${name} ist jetzt bei MeinTag`, "Ihre Einladung wurde angenommen.", "#familie"));
+  if (inv) c.ctx.waitUntil((async () => {
+    await notify(c.env, inv.by_id, "pages", `${name} ist jetzt dabei`, "Ihre Einladung wurde angenommen.", "#freunde");
+    const others = (await c.env.DB.prepare("select id from members where id <> ? and id <> ?").bind(id, inv.by_id).all<{ id: string }>()).results;
+    for (const o of others) await notify(c.env, o.id, "pages", `${name} ist jetzt dabei`, "Unter „Familie & Freunde“ entscheiden Sie, ob die Person Ihre Tage sehen darf.", "#freunde");
+  })());
   const me = await c.env.DB.prepare("select * from members where id = ?").bind(id).first<Member>();
   return json({ me: publicMember(me!) }, 200, { "Set-Cookie": cookie });
 }
@@ -296,22 +301,8 @@ async function route(c: Ctx): Promise<Response> {
     await env.DB.prepare("update contacts set hidden = ? where owner_id = ? and other_id = ?").bind(b.hidden ? 1 : 0, me.id, m[1]).run();
     return json({ ok: true });
   }
-  if (p === "/api/contacts" && M === "POST") {
-    const me = need(c), b = await bodyJson(req), code = String(b.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-    const other = await env.DB.prepare("select id, name from members where code = ?").bind(code).first<{ id: string; name: string }>();
-    if (!other) throw bad("code_unknown", 404);
-    if (other.id === me.id) throw bad("own_code");
-    const now = Date.now(), rel = String(b.rel ?? "").slice(0, 30);
-    await env.DB.batch([
-      env.DB.prepare("insert into contacts (owner_id, other_id, name, rel, created_at) values (?, ?, ?, ?, ?) on conflict (owner_id, other_id) do update set rel = excluded.rel").bind(me.id, other.id, other.name, rel, now),
-      env.DB.prepare("insert or ignore into contacts (owner_id, other_id, name, created_at) values (?, ?, ?, ?)").bind(other.id, me.id, me.name, now)]);
-    return json({ name: other.name });
-  }
-  if ((m = p.match(/^\/api\/contacts\/([0-9a-f-]{36})$/)) && M === "DELETE") {
-    const me = need(c);
-    await env.DB.prepare("delete from contacts where (owner_id = ? and other_id = ?) or (owner_id = ? and other_id = ?)").bind(me.id, m[1], m[1], me.id).run();
-    return json({ ok: true });
-  }
+
+
 
   if (p === "/api/invites" && M === "GET") {
     const me = needAdmin(c);

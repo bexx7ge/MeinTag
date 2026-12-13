@@ -43,7 +43,7 @@ Im Repository **Settings → Secrets and variables → Actions**:
    **Das erste Konto wird der Ersteller** – machen Sie das gleich nach der Einrichtung.
 3. **Einstellungen → Personen zu MeinTag einladen:** Namen eintragen, **Einladung mit QR-Code erstellen**. QR-Code zeigen, per WhatsApp schicken oder als Bild speichern. Jede Einladung gilt für eine Person und 30 Tage.
 
-Wer die Einladung öffnet, legt ein Konto mit E-Mail und Passwort an und ist automatisch mit Ihnen verbunden. Untereinander verbinden sich Mitglieder mit ihrem Verbindungs-Code (Reiter „Familie & Freunde“).
+Wer die Einladung öffnet, legt ein Konto mit E-Mail und Passwort an und gehört zur gemeinsamen Gruppe. Alle bekommen eine Nachricht „… ist jetzt dabei“. Im Reiter „Familie & Freunde“ stellt jeder pro Person JA oder NEIN ein, wer die eigenen Seiten sehen darf. Neue Personen stehen für alle außer den Einladenden zuerst auf NEIN.
 
 ## Gut zu wissen
 
