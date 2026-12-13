@@ -73,13 +73,16 @@ export const byId = id => EVENTS.find(e => e.date === id);
 
 /** Day of the year as a number, to find events close to a given calendar day. */
 const doy = s => { const [, m, d] = s.split('-').map(Number); return (m - 1) * 31 + d; };
-const dist = (ev, date) => { const [, m, d] = ymd(date); const a = doy(ev.date), b = (m - 1) * 31 + d; return Math.min(Math.abs(a - b), 372 - Math.abs(a - b)); };
+const dayNum = (m, d) => Math.round((Date.UTC(2001, m - 1, d) - Date.UTC(2001, 0, 1)) / 864e5);
+const dist = (ev, date) => { const [, m, d] = ymd(date); const [, em, ed] = ev.date.split('-').map(Number); const x = Math.abs(dayNum(em, ed) - dayNum(m, d)); return Math.min(x, 365 - x); };
 
-/** Without a choice: about 10, 20, 30, 40 or 50 years ago, depending on the day. */
+/** Without a choice: an event from the same calendar day in an earlier year; if there is none, the nearest day (the real date is always shown). */
 export function pickDefault(c) {
-  const n = [10, 20, 30, 40, 50][c.seed % 5], target = c.date.getFullYear() - n;
-  const pool = EVENTS.slice().sort((a, b) => Math.abs(+a.date.slice(0, 4) - target) - Math.abs(+b.date.slice(0, 4) - target)).slice(0, 8);
-  return pool[(c.seed * 7) % pool.length];
+  const pool = EVENTS.filter(e => yearsAgo(e, c.date) >= 3);
+  const list = pool.length ? pool : EVENTS;
+  const best = Math.min(...list.map(e => dist(e, c.date)));
+  const near = list.filter(e => dist(e, c.date) === best);
+  return near[(c.seed * 7) % near.length];
 }
 
 /** Events for the picker, filtered and sorted. f = {reg, top, yrs, date}. */
