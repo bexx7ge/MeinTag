@@ -4,7 +4,7 @@ import {$, $$, esc, toast, todayK, shiftK, fmtLong, FLAME, openDlg, closeDlg, dl
 import {ico} from './content.js';
 import {avatarHTML} from './avatar.js';
 import * as bgm from './bgm.js';
-import {ctxFor, tileHTML} from './tiles.js';
+import {ctxFor, tileHTML, T} from './tiles.js';
 import * as db from './db.js';
 import {recordVideo} from './media.js';
 
@@ -95,42 +95,42 @@ export function famBadge() {
   famBadge.refresh = run; clearInterval(famBadge.t); famBadge.t = setInterval(run, 90000); setTimeout(run, 3500);
 }
 export async function renderFamily(root, day, pick) {
-  if (pick) famSel = pick;
+  if (pick !== undefined) famSel = pick || '';
   const me = await social.streak();
   const msg = me.s==='ok' ? 'Prima! Sie haben heute Ihren Stern verdient.' : me.s==='warn' ? 'Heute noch eine Seite liken, kommentieren oder mit Smiley versehen – sonst verblasst Ihr Stern.' : 'Reagieren Sie heute auf eine Seite, dann verdienen Sie sich Ihren Stern für heute.';
   let feed = await social.feed(day);
   const seen0 = p => !p.slots || localStorage.getItem(`mt_seen_${day}_${p.ownerId || p.name}`);
   feed = feed.map((p, i) => [p, i]).sort((a, b) => (seen0(a[0]) ? 1 : 0) - (seen0(b[0]) ? 1 : 0) || a[1] - b[1]).map(x => x[0]); // neue Beiträge zuerst
   const ids = feed.map((p, i) => p.ownerId || p.name);
+  const markSeen = id => { if (!id) return; localStorage.setItem(seenK(id), '1'); const c = root.querySelector(`.fcard[data-oid="${CSS.escape(id)}"] .newt`); c?.remove(); famBadge.refresh?.(); };
   const seenK = id => `mt_seen_${day}_${id}`;
   const isNew = (p, id) => !!p.slots && !localStorage.getItem(seenK(id));
-  if (famSel && !ids.includes(famSel)) famSel = '';
-  const chips = feed.length > 1 ? `<div class="pchips" role="group" aria-label="Personen"><button type="button" class="pchip ${famSel ? '' : 'on'}" data-who="">Alle</button>${feed.map((p, i) => `<button type="button" class="pchip ${famSel === ids[i] ? 'on' : ''}" data-who="${esc(ids[i])}">${esc(p.name)}${isNew(p, ids[i]) ? '<i class="ndot" title="neu"></i>' : ''}</button>`).join('')}</div>` : '';
+  const posts = feed.filter(p => p.slots);
+  if (!famSel || !posts.some(p => (p.ownerId || p.name) === famSel)) famSel = posts[0] ? (posts[0].ownerId || posts[0].name) : '';
   const lower = `<div class="streak slim"><div class="bigf ${me.s==='off'?'flame off':''}">${FLAME}</div><div class="grow"><div class="num">${me.n} ${me.n===1?'Tag':'Tage'} <span class="mid">Sterne-Serie</span></div><div class="sm">${msg}</div></div></div>
     <details class="howstar"><summary>So bekommen Sie Ihren Stern</summary><p>Reagieren Sie heute auf eine Seite aus Ihrer Familie oder von Ihren Freunden, mit einem Herz, einem Smiley, einem Kommentar oder einer Video-Antwort. Das genügt für einen Stern am Tag. Reagieren Sie an mehreren Tagen hintereinander, wächst Ihre Sterne-Serie. Lassen Sie einen Tag aus, beginnt sie von vorn.</p><div class="ms">${MILES.map(([n,l]) => `<span class="${me.n>=n?'got':''}">${l}</span>`).join('')}</div></details>`;
   root.innerHTML = `<div class="days cmp"><button type="button" class="b" data-fd="-1">◀ Vortag</button><b class="dlabel">${esc(fmtLong(day))}</b><button type="button" class="b" data-fd="1" ${day>=todayK()?'disabled':''}>Folgetag ▶</button></div>
-    ${chips}
-    ${feed.length ? '' : `<div class="empty"><p class="big">Noch niemand in Ihrer Gruppe.</p><p>Sobald Sie jemanden einladen oder eingeladen werden, erscheint die Person hier und im Reiter <b>Familie &amp; Freunde</b>.</p></div>`}
-    ${feed.map((p, i) => (famSel && famSel !== ids[i]) ? '' : `<section class="fr" data-look="${esc(p.look||'klassik')}" data-i="${i}"><div class="hd"><div class="in"><div class="nm">${avatarHTML(p, true)}<h2>${esc(p.name)}</h2></div><span class="dt">${isNew(p, ids[i]) ? '<b class="newt">neu</b> ' : ''}${esc(p.rel||'')}${p.flame?` <span class="flame ${p.flame.s==='off'?'off':''}" title="Herz">${FLAME}${p.flame.n}</span>`:''}</span></div></div>
+    ${feed.length ? (posts.length ? '' : `<div class="empty"><p class="big">${day === todayK() ? 'Heute hat noch niemand etwas gepostet.' : 'An diesem Tag gibt es keine Beiträge.'}</p></div>`) : `<div class="empty"><p class="big">Noch niemand in Ihrer Gruppe.</p><p>Sobald Sie jemanden einladen oder eingeladen werden, erscheint die Person hier und im Reiter <b>Familie &amp; Freunde</b>.</p></div>`}
+    ${feed.map((p, i) => !p.slots ? '' : `<section class="fr fcard ${famSel === ids[i] ? 'open' : ''}" data-look="${esc(p.look||'klassik')}" data-i="${i}" data-oid="${esc(ids[i])}"><div class="hd fhd" role="button" tabindex="0" aria-expanded="${famSel === ids[i]}"><div class="in"><div class="nm">${avatarHTML(p, true)}<span class="fnm"><h2>${esc(p.name)}</h2><span class="fpv">${esc(p.slots.map(s => T[s.type]?.n).filter(Boolean).slice(0, 4).join(' · '))}</span></span></div><span class="dt">${isNew(p, ids[i]) ? '<b class="newt">neu</b> ' : ''}<span class="fcnt"></span>${p.flame?` <span class="flame ${p.flame.s==='off'?'off':''}" title="Herz">${FLAME}${p.flame.n}</span>`:''}<span class="farr">▾</span></span></div></div><div class="fbody">
       ${p.slots ? `<div class="grid">${p.slots.map((s, j) => tileHTML(s, j, ctxFor(day, id => p.media[id] || '', {live:true}), false).replace('<div class="tile"', `<div class="tile" data-ti="${j}"`)).join('')}</div>` : `<p class="empty">${p.pastHidden ? `${esc(p.name)} zeigt ältere Tage nicht.` : `Von ${esc(p.name)} gibt es für diesen Tag hier noch nichts zu sehen.`}</p>`}
       ${p.slots && p.flame?.s==='warn' ? `<div class="warn">Der Stern mit ${esc(p.name)} verblasst heute, wenn Sie nicht reagieren.</div>` : ''}
       ${p.slots && p.bgm ? `<button type="button" class="btn2 gr bgmb" data-bgm="${+p.bgm}">♪ Musik der Seite abspielen</button>` : ''}
-      ${p.slots ? `<div class="acts" data-rx="${esc(p.pageId)}"></div>` : ''}</section>`).join('')}
+      ${p.slots ? `<div class="acts" data-rx="${esc(p.pageId)}"></div>` : ''}</div></section>`).join('')}
     ${lower}
     ${social.mode==='demo' ? '<p class="note">Beispielpersonen: So sieht es aus, sobald Ihre Familie verbunden ist (Reiter Familie &amp; Freunde).</p>' : ''}`;
   // seed shift so sample pages differ from each other
-  feed.forEach((p, i) => { if (p.seedShift && (!famSel || famSel === ids[i]) && p.slots) { const c = ctxFor(day, id => p.media[id] || '', {live:true}); c.seed += p.seedShift; $(`.fr[data-i="${i}"] .grid`, root).innerHTML = p.slots.map((s, j) => tileHTML(s, j, c, false).replace('<div class="tile"', `<div class="tile" data-ti="${j}"`)).join(''); } });
+  feed.forEach((p, i) => { if (p.seedShift && p.slots) { const c = ctxFor(day, id => p.media[id] || '', {live:true}); c.seed += p.seedShift; $(`.fr[data-i="${i}"] .grid`, root).innerHTML = p.slots.map((s, j) => tileHTML(s, j, c, false).replace('<div class="tile"', `<div class="tile" data-ti="${j}"`)).join(''); } });
   $$('[data-rx]', root).forEach(el => { reactBox(el.dataset.rx, el); tileComments(el.closest('.fr'), el.dataset.rx); });
   const bl = () => $$('[data-bgm]', root).forEach(x => { x.textContent = bgm.playing() === +x.dataset.bgm ? '■ Musik stoppen' : '♪ Musik der Seite abspielen'; });
   root._off?.(); root._off = bgm.onBgm(bl); bl();
-  feed.forEach((p, i) => { if (p.slots && (!famSel || famSel === ids[i])) localStorage.setItem(seenK(ids[i]), '1'); });
-  famBadge.refresh?.();
-  root.onclick = e => { const w = e.target.closest('[data-who]'); if (w) { famSel = w.dataset.who; renderFamily(root, day); return; } const tl = e.target.closest('.fr .tile[data-ti]'); if (tl && !e.target.closest('button,a,audio,video,input,textarea,select,.tcm')) { openTileSheet(tl, tl.closest('.fr').querySelector('[data-rx]').dataset.rx); return; } const m = e.target.closest('[data-bgm]'); if (m) { if (bgm.muted()) return toast('Die Musik ist stumm geschaltet (Einstellungen oder Reiter „Meine Seite“).'); bgm.toggle(+m.dataset.bgm); return; } const b = e.target.closest('[data-fd]'); if (b) renderFamily(root, shiftK(day, +b.dataset.fd)); };
+  markSeen(famSel);
+  root.onclick = e => { const fh = e.target.closest('.fhd'); if (fh) { const card = fh.closest('.fcard'), was = card.classList.contains('open'); $$('.fcard.open', root).forEach(x => { x.classList.remove('open'); x.querySelector('.fhd').setAttribute('aria-expanded', 'false'); }); if (!was) { card.classList.add('open'); fh.setAttribute('aria-expanded', 'true'); famSel = card.dataset.oid; markSeen(famSel); card.scrollIntoView({block: 'start', behavior: 'smooth'}); } else famSel = ''; return; } const tl = e.target.closest('.fr .tile[data-ti]'); if (tl && !e.target.closest('button,a,audio,video,input,textarea,select,.tcm')) { openTileSheet(tl, tl.closest('.fr').querySelector('[data-rx]').dataset.rx); return; } const m = e.target.closest('[data-bgm]'); if (m) { if (bgm.muted()) return toast('Die Musik ist stumm geschaltet (Einstellungen oder Reiter „Meine Seite“).'); bgm.toggle(+m.dataset.bgm); return; } const b = e.target.closest('[data-fd]'); if (b) renderFamily(root, shiftK(day, +b.dataset.fd)); };
 }
 
 /* ---------- Reaktionen auf einzelne Bausteine ---------- */
 export async function tileComments(sec, pageId) {
   if (!sec) return; let r; try { r = await social.reactions(pageId); } catch (e) { return; }
+  { const n = Object.values(r.emojis || {}).flat().length + r.comments.length + r.videos.length, fc = sec.querySelector('.fcnt'); if (fc) fc.textContent = n ? `💬 ${n}` : ''; }
   const by = {}; r.comments.filter(c => c.tile != null).forEach(c => (by[c.tile] = by[c.tile] || []).push(c));
   const can = social.canReact(pageId);
   $$('.tile[data-ti], .tile[data-i]', sec).forEach(t => { $('.tcm', t)?.remove(); $('.tbub', t)?.remove(); const l = by[t.dataset.ti ?? t.dataset.i] || [];

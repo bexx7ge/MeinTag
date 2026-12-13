@@ -395,3 +395,8 @@ details.howstar{padding:8px 14px}details.howstar summary{font-weight:700;cursor:
 .clist.mem li .btn2{width:100%;min-height:48px;padding:8px 12px;font-size:.95em}
 .clist.mem li .soft{overflow-wrap:anywhere;line-height:1.35}
 .pst{background:#fff4d6;color:#222;border:2px solid #f5b400;border-radius:12px;padding:10px 12px;line-height:1.4}.pst.ok{background:#e4f5e8;border-color:#2b6b3a}
+.fcard>.fbody{display:none}.fcard.open>.fbody{display:block}
+.fhd{cursor:pointer;min-height:60px}.fhd .nm{display:flex;align-items:center;gap:10px;min-width:0}
+.fnm{min-width:0;display:block}.fnm h2{margin:0}.fpv{display:block;font-size:.8em;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.farr{display:inline-block;font-size:1.3em;margin-left:6px;transition:transform .2s}.fcard.open .farr{transform:rotate(180deg)}
+.fcnt{font-weight:700;font-size:.9em}
