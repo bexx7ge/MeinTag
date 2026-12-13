@@ -42,8 +42,8 @@ export const T = {
   r:(v,c)=>`<div class="row"><svg viewBox="0 0 84 84" aria-hidden="true"><rect x="4" y="10" width="76" height="70" rx="8" fill="#fff" stroke="currentColor" stroke-width="4"/><rect x="4" y="10" width="76" height="22" rx="8" fill="var(--acc)"/><text x="42" y="68" text-anchor="middle" font-size="34" font-weight="700" fill="#111" font-family="Arial">${c.date.getDate()}</text></svg><p class="quote">„${esc(v.own||SPRUECHE[v.pick])}“</p></div>`},
  lied:{n:'Lied des Tages', i:'music', f:[{k:'pick',t:'choice',l:'Lied auswählen',opts:LIEDER.map(x=>x[0]+' – '+x[1]),def:c=>c.xmas?13+c.seed%3:c.seed%13},{k:'url',t:'text',l:'Eigener YouTube-Link (optional, beginnt mit https://)'}],
   r:v=>{ const [t,a] = LIEDER[v.pick]; const u = safeYt(v.url) || ytSearch(t,a); return `<div class="row">${vinyl()}<div><div class="mid">${esc(t)}</div><div class="soft">${esc(a)}</div></div></div><a class="lnk noex" href="${esc(u)}" target="_blank" rel="noopener">▶ Auf YouTube anhören</a>`; }},
- kochen:{n:'Was koche ich heute?', i:'pot', f:[{k:'pick',t:'choice',l:'Gericht auswählen',opts:GERICHTE.map(g=>g[0]),def:c=>c.xmas&&c.date.getDate()>=24?10:c.seed%10},{k:'own',t:'text',l:'Oder eigenes Gericht'},{k:'img',t:'photo',l:'Foto vom Essen'}],
-  r:(v,c)=>pic(c.u(v.img), plate(GERICHTE[v.pick][1])) + `<div class="mid">${esc(v.own||GERICHTE[v.pick][0])}</div>`},
+ kochen:{n:'Was koche ich heute?', i:'pot', f:[{k:'pick',t:'choice',none:true,l:'Gericht auswählen',opts:GERICHTE.map(g=>g[0]),def:c=>c.xmas&&c.date.getDate()>=24?10:c.seed%10},{k:'own',t:'text',l:'Oder eigenes Gericht'},{k:'img',t:'photo',l:'Foto vom Essen'}],
+  r:(v,c,d)=>(d.pick==null && !d.own && !d.img) ? `<div class="addbig"><span>＋</span>Gericht hinzufügen</div>` : pic(c.u(v.img), plate(GERICHTE[v.pick][1])) + `<div class="mid">${esc(v.own||GERICHTE[v.pick][0])}</div>`},
  meme:{n:'Spruch zum Schmunzeln', i:'smile', f:[{k:'pick',t:'choice',l:'Bild auswählen',opts:MEMES.map(m=>m[0])}],
   r:v=>`<div class="meme">${M[MEMES[v.pick][1]]}<b>${esc(MEMES[v.pick][0])}</b></div>`},
  wetter:{n:'Wetter und Stimmung', i:'sun', f:[{k:'w',t:'choice',l:'Wetter heute',opts:WETTER.map(x=>x[1]),def:c=>c.season==='winter'?[1,3,4,0][c.seed%4]:[0,1,2,0][c.seed%4]},{k:'m',t:'choice',l:'Meine Stimmung',opts:STIMMUNG}],
@@ -71,7 +71,7 @@ export const T = {
  tier:{n:'Mein Haustier', i:'paw', f:[{k:'img',t:'photo',l:'Foto vom Tier'},{k:'name',t:'text',l:'Name und ein Satz',def:()=>'Kater Moritz hält Mittagsschlaf'}],
   r:(v,c)=>pic(c.u(v.img), pet()) + `<div class="mid">${esc(v.name)}</div>`}
 };
-export const DEFAULT10 = ['foto','status','spruch','lied','kochen','meme','wetter','video','gruss','frueher'];
+export const DEFAULT10 = ['status','foto','spruch','video','lied','kochen','meme','wetter','gruss','frueher'];
 
 /** Context for rendering one day. u(id) turns a media id into a URL. */
 export function ctxFor(day, u = () => '', extra = {}) {
@@ -112,7 +112,7 @@ export function facts(rec) {
     if (s.type==='status') out.status = v.own || STATUS[v.pick];
     if (s.type==='spruch') out.quote = v.own || SPRUECHE[v.pick];
     if (s.type==='lied') out.song = LIEDER[v.pick];
-    if (s.type==='kochen') out.dish = v.own || GERICHTE[v.pick][0];
+    if (s.type==='kochen' && (d.pick!=null || d.own)) out.dish = v.own || GERICHTE[v.pick][0];
     if (s.type==='wetter') out.mood = STIMMUNG[v.m];
   });
   return out;

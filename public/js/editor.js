@@ -14,7 +14,7 @@ export async function editTile(day, rec, i, save) {
   await db.preload(s.data);
   const c = ctxFor(day, db.cachedUrl), v = resolve(s, c, i);
   const fields = t.f.map(f => {
-    if (f.t==='choice') return `<h3>${esc(f.l)}</h3><div class="ch" data-k="${f.k}">${f.opts.map((o,oi) => `<button type="button" data-v="${oi}" class="${oi===v[f.k]?'sel':''}">${esc(o)}</button>`).join('')}</div>`;
+    if (f.t==='choice') return `<h3>${esc(f.l)}</h3><div class="ch" data-k="${f.k}">${f.opts.map((o,oi) => `<button type="button" data-v="${oi}" class="${oi===v[f.k] && !(f.none && s.data[f.k]==null)?'sel':''}">${esc(o)}</button>`).join('')}</div>${f.none?'<div class="up"><button type="button" class="btn2 gr" data-rndc="'+f.k+'">🎲 Zufälliges Gericht nehmen</button></div>':''}`;
     if (f.t==='quote') { const today = f.def(c);
       return `<h3>${esc(f.l)}</h3><p class="quote big2">„${esc(s.data.own || f.opts[v[f.k]])}“</p>
         <div class="up"><button type="button" class="btn2" data-rand>Zufälligen Spruch nehmen</button>${(s.data.pick!=null||s.data.own)?'<button type="button" class="btn2 gr" data-today>Spruch des Tages zurück</button>':''}</div>
@@ -42,6 +42,7 @@ export async function editTile(day, rec, i, save) {
     if (b.hasAttribute('data-close')) return closeDlg();
     const grp = b.closest('[data-k]');
     if (grp && b.dataset.v != null) { s.data[grp.dataset.k] = +b.dataset.v; if (grp.classList.contains('list')) { delete s.data.own; return again(); } $$('button', grp).forEach(x => x.classList.toggle('sel', x===b)); return save(); }
+    if (b.dataset.rndc) { const f = t.f.find(x => x.k===b.dataset.rndc); s.data[f.k] = Math.floor(Math.random()*f.opts.length); delete s.data.own; return again(); }
     if (b.hasAttribute('data-rand')) { const f = t.f.find(x => x.t==='quote'); let r; do { r = Math.floor(Math.random()*f.opts.length); } while (r === v.pick && f.opts.length > 1); s.data.pick = r; delete s.data.own; toast('Neuer Spruch'); return again(); }
     if (b.hasAttribute('data-today')) { delete s.data.pick; delete s.data.own; return again(); }
     if (b.dataset.clear) { delete s.data[b.dataset.clear]; if (b.dataset.clear==='vid') { delete s.data.thumb; delete s.data.orig; delete s.data.ovset; } return again(); }
