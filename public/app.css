@@ -295,3 +295,5 @@ body.dragging{cursor:grabbing;-webkit-user-select:none;user-select:none}
 .frl .who{width:48px;height:48px;border-radius:50%;background:var(--btn);color:var(--bink);font-weight:700;font-size:1.3em;display:flex;align-items:center;justify-content:center;flex:none}
 .frl li{flex-wrap:wrap}.frl .row{display:flex;gap:10px;align-items:center;flex:1;min-width:200px}
 .nav button{hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere;min-width:0}
+.cdown{display:flex;flex-direction:column;align-items:center;gap:2px;margin:10px 0;padding:10px 12px;border-radius:14px;background:var(--acc);color:#111;text-align:center}
+.cdown b{font-size:1.5em}.cdown span{font-size:1.05em}

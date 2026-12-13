@@ -21,6 +21,9 @@ export async function editTile(day, rec, i, save) {
         <h3>Oder aus der Liste wählen (${f.opts.length} Sprüche)</h3><div class="ch list" data-k="${f.k}">${f.opts.map((o,oi) => `<button type="button" data-v="${oi}" class="${oi===v[f.k]&&!s.data.own?'sel':''}">${oi===today?'<b>Heute: </b>':''}${esc(o)}</button>`).join('')}</div>`; }
     if (f.t==='text') return `<h3><label for="f_${f.k}">${esc(f.l)}</label></h3><input type="text" id="f_${f.k}" data-k="${f.k}" value="${esc(s.data[f.k]||'')}" placeholder="${esc(f.def ? f.def(c) : 'Hier schreiben …')}" maxlength="140">`;
     if (f.t==='place') return `<h3><label for="f_${f.k}">${esc(f.l)}</label></h3><input type="text" id="f_${f.k}" data-k="${f.k}" value="${esc(s.data[f.k]||'')}" placeholder="${esc(f.def(c))}" maxlength="80"><div class="up"><button type="button" class="btn2 gr" data-locate="${f.k}">📍 Meinen Standort eintragen</button></div><p class="soft">Der Standort wird nur nach Ihrem Tipp abgefragt. Ihr Handy fragt Sie dazu um Erlaubnis. Sie können den Text danach ändern.</p>`;
+    if (f.t==='countdown') { const cd = v.cd; return `<h3>${esc(f.l)}</h3><div class="ch" data-cd="on"><button type="button" data-cdon="0" class="${cd.on?'':'sel'}">Aus</button><button type="button" data-cdon="1" class="${cd.on?'sel':''}">Ein</button></div>
+      ${cd.on?`<h3><label for="cd_t">Worauf freuen Sie sich? (zum Beispiel Konzert, Urlaub)</label></h3><input type="text" id="cd_t" data-cd="title" value="${esc(cd.title)}" maxlength="60" placeholder="Konzert">
+      <h3><label for="cd_d">An welchem Tag?</label></h3><input type="date" id="cd_d" data-cd="date" value="${esc(cd.date)}">`:'<p class="soft">Schalten Sie ein, um die Tage bis zu einem Erlebnis zu zählen.</p>'}`; }
     if (f.t==='photo') return `<h3>${esc(f.l)}</h3><div class="up"><label>${ico('camera')}Foto wählen<input type="file" accept="image/*" data-photo="${f.k}"></label>${s.data[f.k]?`<button type="button" class="btn2 gr" data-clear="${f.k}">Foto entfernen</button>`:''}</div>`;
     if (f.t==='video') return `<h3>${esc(f.l)}</h3><div class="up"><label>${ico('film')}${s.data.vid?'Anderes Video wählen':'Video wählen'}<input type="file" accept="video/*" data-video></label>${s.data.vid?`<button type="button" class="btn2" data-studio>Beschriften: Text, Symbole, Musik</button><button type="button" class="btn2 gr" data-vsave>Video speichern</button><button type="button" class="btn2 gr" data-clear="vid">Video entfernen</button>`:''}</div>`;
     if (f.t==='photos') { const imgs = v.imgs, n = imgs.length, MX = f.max || 5;
@@ -46,6 +49,7 @@ export async function editTile(day, rec, i, save) {
     if (b.dataset.lay != null) { s.data.lay = +b.dataset.lay; $$('[data-lay]', dlg).forEach(x => x.classList.toggle('sel', x===b)); return save(); }
     if (b.hasAttribute('data-colsave')) { const r = resolve(s, c, i); const acc = getComputedStyle($('#app')).getPropertyValue('--acc').trim();
       const cv = await collageCanvas(r.imgs.map(db.cachedUrl), r.lay, r.frame, acc); return saveFile(await canvasBlob(cv), `collage-${day}.jpg`); }
+    if (b.dataset.cdon != null) { s.data.cd = {...v.cd, on: b.dataset.cdon==='1'}; return again(); }
     if (b.dataset.locate) { toast('Standort wird gesucht …');
       try { const pos = await new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(ok, no, {timeout:15000, maximumAge:60000}) : no(new Error('x')));
         const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=de&lat=${pos.coords.latitude}&lon=${pos.coords.longitude}`).then(x => x.json());
@@ -57,7 +61,8 @@ export async function editTile(day, rec, i, save) {
     if (b.hasAttribute('data-reset')) { s.data = {}; toast('Vorschlag wiederhergestellt'); return again(); }
     if (b.hasAttribute('data-remove')) { rec.slots.splice(i, 1); await save(); closeDlg(); toast('Kachel entfernt'); }
   };
-  dlg.oninput = e => { const k = e.target.dataset.k; if (k && e.target.type==='text') { s.data[k] = e.target.value; clearTimeout(dlg._t); dlg._t = setTimeout(save, 400); } };
+  dlg.oninput = e => { const cdk = e.target.dataset.cd; if (cdk) { s.data.cd = {...resolve(s, c, i).cd, [cdk]: e.target.value}; clearTimeout(dlg._t); dlg._t = setTimeout(save, 400); return; }
+    const k = e.target.dataset.k; if (k && e.target.type==='text') { s.data[k] = e.target.value; clearTimeout(dlg._t); dlg._t = setTimeout(save, 400); } };
   dlg.onchange = async e => {
     const inp = e.target, files = [...(inp.files||[])]; if (!files.length) return;
     try {

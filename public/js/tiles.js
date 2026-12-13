@@ -25,6 +25,12 @@ export const VIDEO_BADGE = '<span class="vbadge">▶ Video</span>';
 const vidBlock = (d, c) => { const src = c.u(d.vid), th = c.u(d.thumb);
   return src && c.live ? `<div class="vwrap" style="aspect-ratio:${+d.ar||4/3}"><video src="${esc(src)}" controls playsinline preload="metadata" ${th?`poster="${esc(th)}"`:''}></video>${VIDEO_BADGE}</div>` : (src || th ? pic(th, filmPic(), VIDEO_BADGE) : ''); };
 
+/** Optional countdown: days from the page's day to an event. */
+const countdown = (cd, c) => { if (!cd || !cd.on || !cd.title || !/^\d{4}-\d\d-\d\d$/.test(cd.date||'')) return '';
+  const n = Math.round((parseKey(cd.date) - c.date) / 864e5); if (n < 0) return '';
+  const txt = n === 0 ? 'Heute ist es soweit!' : n === 1 ? 'Noch 1 Tag' : `Noch ${n} Tage`;
+  return `<div class="cdown"><b>⏳ ${txt}</b><span>bis ${esc(cd.title)}</span></div>`; };
+
 const PH = c => ({winter:'Winterspaziergang heute', fruehling:'Endlich blüht es wieder', sommer:'Sommer im Garten', herbst:'Goldener Herbst'})[c.season];
 
 export const T = {
@@ -45,9 +51,9 @@ export const T = {
  video:{n:'Mein Video', i:'film', f:[{k:'vid',t:'video',l:'Video'},{k:'cap',t:'text',l:'Beschreibung',def:()=>'Kurzer Gruß vom Spaziergang'}],
   r:(v,c,d)=>{ const src = c.u(d.vid), th = c.u(d.thumb);
     return (src && c.live ? `<div class="vwrap" style="aspect-ratio:${+d.ar||4/3}"><video src="${esc(src)}" controls playsinline preload="metadata" ${th?`poster="${esc(th)}"`:''}></video>${VIDEO_BADGE}</div>` : pic(th, filmPic(), VIDEO_BADGE)) + `<div class="mid">${esc(v.cap)}</div>`; }},
- ausflug:{n:'Heute unterwegs', i:'pin', f:[{k:'where',t:'place',l:'Wo sind Sie heute? Was unternehmen Sie?',def:()=>'Heute unterwegs'},{k:'imgs',t:'photos',max:3,l:'Fotos (bis zu 3)'},{k:'vid',t:'video',max:10,l:'Kurzes Video (bis zu 10 Sekunden)'}],
+ ausflug:{n:'Heute unterwegs', i:'pin', f:[{k:'where',t:'place',l:'Wo sind Sie heute? Was unternehmen Sie?',def:()=>'Heute unterwegs'},{k:'imgs',t:'photos',max:3,l:'Fotos (bis zu 3)'},{k:'vid',t:'video',max:10,l:'Kurzes Video (bis zu 10 Sekunden)'},{k:'cd',t:'countdown',l:'Countdown'}],
   r:(v,c,d)=>{ const u = v.imgs.map(c.u).filter(Boolean), vb = vidBlock(d, c);
-    return `<div class="big">📍 ${esc(v.where)}</div>` + (u.length ? collage(u, v.lay, v.frame) : '') + vb + (u.length || vb ? '' : pic('', scene(c.season))); }},
+    return `<div class="big">📍 ${esc(v.where)}</div>` + countdown(v.cd, c) + (u.length ? collage(u, v.lay, v.frame) : '') + vb + (u.length || vb ? '' : pic('', scene(c.season))); }},
  gruss:{n:'Gruß an die Familie', i:'heart', f:[{k:'to',t:'text',l:'An wen?',def:()=>'Meine Enkel'},{k:'pick',t:'choice',l:'Gruß auswählen',opts:GRUESSE},{k:'own',t:'text',l:'Oder eigener Gruß'}],
   r:v=>`<div class="soft">An: ${esc(v.to)}</div><p class="big">${esc(v.own||GRUESSE[v.pick])}</p>`},
  frueher:{n:'Früher war’s so', i:'old', f:[{k:'img',t:'photo',l:'Altes Foto'},{k:'cap',t:'text',l:'Was ist darauf zu sehen?',def:()=>'Unser erstes Auto, 1968'}],
@@ -83,6 +89,7 @@ export function resolve(slot, c, idx) {
       x = Math.max(0, Math.min(f.opts.length-1, +x||0));
     } else if ((f.t==='text' || f.t==='place')) x = (x||'').trim() || (f.def ? f.def(c) : '');
     else if (f.t==='photos') { x = Array.isArray(x) ? x : []; v.lay = +data.lay||0; v.frame = data.frame==null ? 0 : +data.frame; }
+    else if (f.t==='countdown') x = (x && typeof x==='object') ? {on:!!x.on, title:String(x.title||'').slice(0,60), date:String(x.date||'')} : {on:false, title:'', date:''};
     v[f.k] = x;
   });
   return v;
