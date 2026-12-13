@@ -49,6 +49,7 @@ async function boot() {
     try { const {connect} = await import('./cloud.js'); const c = await connect(hello, () => S.name, n => { S.name = n; saveSettings(); }); setSocial(c); onDaySaved((day, rec) => { if (rec.published) c.syncDay(day, rec); }); }
     catch (e) { console.warn(e); toast('Der Server ist gerade nicht erreichbar – MeinTag läuft trotzdem.'); }
   }
+  const navH = () => document.documentElement.style.setProperty('--navh', ($('.nav')?.offsetHeight || 100) + 'px'); navH(); addEventListener('resize', navH); addEventListener('orientationchange', navH);
   initPage(); chatBadge();
   initCalendar(day => { setDay(day); show('heute'); });
   $$('.nav button').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
