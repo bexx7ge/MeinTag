@@ -10,6 +10,9 @@ const TZ = "Europe/Berlin";
 const DAY = 864e5;
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MAX_MEDIA = 50 * 1024 * 1024;
+const MAX_CHAT_MEDIA = 3 * 1024 * 1024;       // Chat-Fotos und Sprachnachrichten
+const CHAT_MEDIA_DAYS = 30;                   // danach werden Chat-Fotos und -Sprachnachrichten gelöscht
+const CHAT_TEXT_DAYS = 365;
 // Obergrenze für alle Fotos und Videos zusammen. Bleibt unter den 10 GB, die bei Cloudflare R2 im Monat kostenlos sind.
 const STORAGE_LIMIT = 8 * 1024 * 1024 * 1024;
 const enc = new TextEncoder();
@@ -154,7 +157,7 @@ async function getVapid(env: Env): Promise<Vapid> {
   return JSON.parse(again!.value);
 }
 
-type Kind = "pages" | "likes" | "videos" | "reminder" | "streak";
+type Kind = "pages" | "likes" | "videos" | "reminder" | "streak" | "chat";
 async function notify(env: Env, uid: string, kind: Kind, title: string, body: string, link: string): Promise<number> {
   try {
     const m = await env.DB.prepare("select settings from members where id = ?").bind(uid).first<{ settings: string }>();
@@ -181,10 +184,23 @@ async function notify(env: Env, uid: string, kind: Kind, title: string, body: st
   } catch (e) { console.warn("notify", String(e)); return 0; }
 }
 
+/** Nachts: alte Chat-Medien löschen (spart Speicher), sehr alte Chat-Texte ebenfalls. */
+async function chatCleanup(env: Env) {
+  try {
+    const old = (await env.DB.prepare("select id, media from chat_msgs where media is not null and created_at < ? limit 200").bind(Date.now() - CHAT_MEDIA_DAYS * DAY).all<{ id: number; media: string }>()).results;
+    let freed = 0;
+    for (const r of old) { const h = await env.MEDIA.head(r.media); if (h) { freed += h.size; await env.MEDIA.delete(r.media); }
+      await env.DB.prepare("update chat_msgs set media = null, expired = 1 where id = ?").bind(r.id).run(); }
+    if (freed) await env.DB.prepare("update kv set value = cast(max(0, cast(value as integer) - ?) as text) where key = 'media_bytes'").bind(freed).run();
+    await env.DB.prepare("delete from chat_msgs where created_at < ? and media is null").bind(Date.now() - CHAT_TEXT_DAYS * DAY).run();
+  } catch (e) { console.warn("chatCleanup", String(e)); }
+}
+
 /** Stündlich: 9 Uhr Erinnerung an die Tagesseite, 18 Uhr Warnung, dass der Stern verblasst. */
 async function tick(env: Env) {
   const { day, hour } = berlin();
   const users = (await env.DB.prepare("select distinct m.id, m.streak_count, m.streak_last from push_subscriptions p join members m on m.id = p.user_id").all<{ id: string; streak_count: number; streak_last: string | null }>()).results;
+  if (hour === 3) await chatCleanup(env);
   if (hour === 9) for (const u of users) {
     if (!(await env.DB.prepare("select 1 from pages where owner_id = ? and day = ?").bind(u.id, day).first()))
       await notify(env, u.id, "reminder", "Guten Morgen!", "Ihre Tagesseite für heute wartet schon auf Sie.", "#heute");
@@ -194,6 +210,82 @@ async function tick(env: Env) {
     for (const u of users) if (u.streak_last === yd && u.streak_count >= 2)
       await notify(env, u.id, "streak", `Ihr Stern leuchtet seit ${u.streak_count} Tagen`, "Heute noch auf eine Seite reagieren, sonst verblasst er!", "#familie");
   }
+}
+
+// ---------- Chat ----------
+/** Chatten dürfen nur Personen, die sich gegenseitig sehen dürfen (beide JA). */
+async function mutual(env: Env, a: string, b: string) {
+  const r = await env.DB.prepare("select count(*) as n from contacts where hidden = 0 and ((owner_id = ? and other_id = ?) or (owner_id = ? and other_id = ?))").bind(a, b, b, a).first<{ n: number }>();
+  return (r?.n ?? 0) === 2;
+}
+const chatMsg = (r: any, me: string) => ({ id: r.id, mine: r.from_id === me, kind: r.kind, body: r.body, media: r.media, dur: r.dur, at: r.created_at, read: !!r.read_at, expired: !!r.expired });
+
+async function chatRoute(c: Ctx, p: string, M: string): Promise<Response | null> {
+  const { env, req, url } = c; let m: RegExpMatchArray | null;
+  if (!p.startsWith("/api/chat")) return null;
+  const me = need(c);
+  if (p === "/api/chat" && M === "GET") { // Übersicht: alle, mit denen ich chatten darf
+    const rows = (await env.DB.prepare(`select c.other_id as id, c.name, m.avatar, m.avatar_shape as shape,
+        coalesce(pr.muted,0) as muted, coalesce(pr.blocked,0) as blocked,
+        (select count(*) from chat_msgs x where x.from_id = c.other_id and x.to_id = ?1 and x.read_at is null) as unread,
+        (select max(id) from chat_msgs x where (x.from_id = c.other_id and x.to_id = ?1) or (x.from_id = ?1 and x.to_id = c.other_id)) as last_id
+      from contacts c join members m on m.id = c.other_id
+      join contacts back on back.owner_id = c.other_id and back.other_id = ?1 and back.hidden = 0
+      left join chat_prefs pr on pr.owner_id = ?1 and pr.other_id = c.other_id
+      where c.owner_id = ?1 and c.hidden = 0`).bind(me.id).all<any>()).results;
+    const out = [];
+    for (const r of rows) { let last = null; if (r.last_id) last = chatMsg(await env.DB.prepare("select * from chat_msgs where id = ?").bind(r.last_id).first<any>(), me.id);
+      out.push({ id: r.id, name: r.name, avatar: r.avatar, shape: r.shape, muted: !!r.muted, blocked: !!r.blocked, unread: r.unread, last }); }
+    return json({ people: out, unread: out.reduce((n, x) => n + (x.blocked ? 0 : x.unread), 0) });
+  }
+  if ((m = p.match(/^\/api\/chat\/([0-9a-f-]{36})$/))) {
+    const other = m[1];
+    if (!(await mutual(env, me.id, other))) throw bad("forbidden", 403);
+    if (M === "GET") {
+      const after = Math.max(0, Number(url.searchParams.get("after") || 0) || 0);
+      const rows = (await env.DB.prepare(after ? "select * from chat_msgs where id > ?3 and ((from_id = ?1 and to_id = ?2) or (from_id = ?2 and to_id = ?1)) order by id limit 100"
+        : "select * from (select * from chat_msgs where (from_id = ?1 and to_id = ?2) or (from_id = ?2 and to_id = ?1) order by id desc limit 60) order by id").bind(...(after ? [me.id, other, after] : [me.id, other])).all<any>()).results;
+      await env.DB.prepare("update chat_msgs set read_at = ? where to_id = ? and from_id = ? and read_at is null").bind(Date.now(), me.id, other).run();
+      const pr = await env.DB.prepare("select muted, blocked from chat_prefs where owner_id = ? and other_id = ?").bind(me.id, other).first<any>();
+      const theirs = await env.DB.prepare("select blocked from chat_prefs where owner_id = ? and other_id = ?").bind(other, me.id).first<any>();
+      return json({ msgs: rows.map((r) => chatMsg(r, me.id)), muted: !!pr?.muted, blocked: !!pr?.blocked, blockedByOther: !!theirs?.blocked });
+    }
+    if (M === "POST") {
+      const b = await bodyJson(req);
+      const kind = b.kind === "voice" ? "voice" : b.kind === "photo" ? "photo" : "text";
+      const theirs = await env.DB.prepare("select blocked from chat_prefs where owner_id = ? and other_id = ?").bind(other, me.id).first<any>();
+      if (theirs?.blocked) throw bad("chat_blocked", 403);
+      const mine = await env.DB.prepare("select blocked from chat_prefs where owner_id = ? and other_id = ?").bind(me.id, other).first<any>();
+      if (mine?.blocked) throw bad("you_blocked", 403);
+      const recent = await env.DB.prepare("select count(*) as n from chat_msgs where from_id = ? and created_at > ?").bind(me.id, Date.now() - 60000).first<{ n: number }>();
+      if ((recent?.n ?? 0) >= 30) throw bad("too_fast", 429);
+      let body = "", media: string | null = null, dur = 0;
+      if (kind === "text") { body = String(b.body ?? "").trim().slice(0, 1500); if (!body) throw bad("bad_request"); }
+      else { media = String(b.media || ""); if (!new RegExp(`^${me.id}/chat/[A-Za-z0-9._-]{1,80}$`).test(media) || !(await env.MEDIA.head(media))) throw bad("bad_request");
+        dur = Math.min(60, Math.max(0, Math.round(Number(b.dur) || 0))); body = String(b.body ?? "").trim().slice(0, 300); }
+      const now = Date.now();
+      const r = await env.DB.prepare("insert into chat_msgs (from_id, to_id, kind, body, media, dur, created_at) values (?, ?, ?, ?, ?, ?, ?)").bind(me.id, other, kind, body, media, dur, now).run();
+      // Benachrichtigung (höchstens eine alle 5 Minuten pro Gespräch, stumm geschaltete Personen nie)
+      const muted = await env.DB.prepare("select muted from chat_prefs where owner_id = ? and other_id = ?").bind(other, me.id).first<any>();
+      const prev = await env.DB.prepare("select count(*) as n from chat_msgs where from_id = ? and to_id = ? and read_at is null and created_at > ? and id <> ?").bind(me.id, other, now - 300000, r.meta.last_row_id).first<{ n: number }>();
+      if (!muted?.muted && !(prev?.n)) c.ctx.waitUntil(notify(env, other, "chat", me.name || "Neue Nachricht", kind === "voice" ? "🎤 Sprachnachricht" : kind === "photo" ? "📷 Foto" : body.slice(0, 80), "#chat/" + me.id));
+      return json({ id: r.meta.last_row_id });
+    }
+  }
+  if ((m = p.match(/^\/api\/chat\/([0-9a-f-]{36})\/prefs$/)) && M === "PATCH") {
+    const b = await bodyJson(req);
+    await env.DB.prepare("insert into chat_prefs (owner_id, other_id, muted, blocked) values (?, ?, ?, ?) on conflict (owner_id, other_id) do update set muted = excluded.muted, blocked = excluded.blocked")
+      .bind(me.id, m[1], b.muted ? 1 : 0, b.blocked ? 1 : 0).run();
+    return json({ ok: true });
+  }
+  if ((m = p.match(/^\/api\/chat\/msg\/(\d+)$/)) && M === "DELETE") { // eigene Nachricht löschen
+    const r = await env.DB.prepare("select media from chat_msgs where id = ? and from_id = ?").bind(Number(m[1]), me.id).first<{ media: string | null }>();
+    if (!r) throw bad("not_found", 404);
+    if (r.media) { const h = await env.MEDIA.head(r.media); if (h) { await env.MEDIA.delete(r.media); await env.DB.prepare("update kv set value = cast(max(0, cast(value as integer) - ?) as text) where key = 'media_bytes'").bind(h.size).run(); } }
+    await env.DB.prepare("delete from chat_msgs where id = ?").bind(Number(m[1])).run();
+    return json({ ok: true });
+  }
+  return null;
 }
 
 // ---------- Nachrichten (tagesschau.de, nur Überschrift, Anreißer und Link) ----------
@@ -222,12 +314,13 @@ async function getNews(env: Env): Promise<{ items: NewsItem[]; at: number }> {
 // ---------- Fotos und Videos (R2) ----------
 async function putMedia(c: Ctx, path: string): Promise<Response> {
   const me = need(c);
-  if (!/^[0-9a-f-]{36}\/(media|replies|avatar)\/[A-Za-z0-9._-]{1,80}$/.test(path) || path.split("/")[0] !== me.id) throw bad("forbidden", 403);
+  if (!/^[0-9a-f-]{36}\/(media|replies|avatar|chat)\/[A-Za-z0-9._-]{1,80}$/.test(path) || path.split("/")[0] !== me.id) throw bad("forbidden", 403);
   const type = (c.req.headers.get("Content-Type") || "").split(";")[0];
-  if (!/^(image|video)\//.test(type)) throw bad("bad_type");
+  const chat = path.split("/")[1] === "chat";
+  if (chat ? !/^(image|audio)\//.test(type) : !/^(image|video)\//.test(type)) throw bad("bad_type");
   const len = Number(c.req.headers.get("Content-Length") || 0);
   if (!len || !c.req.body) throw bad("length_required", 411);
-  if (len > MAX_MEDIA) throw bad("too_large", 413);
+  if (len > (chat ? MAX_CHAT_MEDIA : MAX_MEDIA)) throw bad("too_large", 413);
   const used = Number((await c.env.DB.prepare("select value from kv where key = 'media_bytes'").first<{ value: string }>())?.value ?? 0);
   const old = (await c.env.MEDIA.head(path))?.size ?? 0;
   if (used - old + len > STORAGE_LIMIT) throw bad("storage_full", 507);
@@ -245,6 +338,8 @@ async function getMedia(c: Ctx, path: string): Promise<Response> {
   if (isAvatar) { // Profilbilder sehen alle, die miteinander verbunden sind
     const k = owner === me.id ? 1 : await c.env.DB.prepare("select 1 from contacts where (owner_id = ? and other_id = ?) or (owner_id = ? and other_id = ?) limit 1").bind(owner, me.id, me.id, owner).first();
     if (!k) throw bad("forbidden", 403);
+  } else if (path.split("/")[1] === "chat") { // Chat-Medien sehen nur Absender und Empfänger
+    if (owner !== me.id && !(await c.env.DB.prepare("select 1 from chat_msgs where media = ? and to_id = ?").bind(path, me.id).first())) throw bad("forbidden", 403);
   } else if (!(await canSee(c.env, me, owner))) throw bad("forbidden", 403);
   const head = await c.env.MEDIA.head(path);
   if (!head) throw bad("not_found", 404);
@@ -316,6 +411,7 @@ async function route(c: Ctx): Promise<Response> {
     return json({ ok: true });
   }
 
+  { const cr = await chatRoute(c, p, M); if (cr) return cr; }
   if (p === "/api/contacts" && M === "GET") {
     const me = need(c);
     return json((await env.DB.prepare("select c.other_id as id, c.name, c.rel, c.hidden, m.avatar, m.avatar_shape as shape from contacts c join members m on m.id = c.other_id where c.owner_id = ? order by c.created_at").bind(me.id).all()).results);

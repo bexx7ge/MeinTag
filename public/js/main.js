@@ -8,25 +8,28 @@ import {demoSocial, setSocial, social, renderFamily} from './social.js';
 import {initCalendar, renderCalendar} from './calendar.js';
 import {renderSettings} from './settings.js';
 import {renderFriends} from './friends.js';
+import {renderChat, chatBadge} from './chat.js';
 
 const SIZES = [['Normal','18px'],['Groß','21px'],['Sehr groß','25px']];
-const VIEWS = {heute:'#vHeute', familie:'#vFam', freunde:'#vFr', kalender:'#vCal', einstellungen:'#vSet'};
+const VIEWS = {heute:'#vHeute', familie:'#vFam', freunde:'#vFr', chat:'#vChat', kalender:'#vCal', einstellungen:'#vSet'};
 let swRegP = null;
 
 function applySize() { document.documentElement.style.setProperty('--fs', SIZES[S.size][1]); $('#sizeL').textContent = SIZES[S.size][0]; }
 async function applyLook(look) { await setLook(look); $('#app').dataset.look = look; await saveSettings(); }
 
 async function show(view) {
+  const arg = view.split('/')[1] || ''; view = view.split('/')[0];
   if (!VIEWS[view]) view = 'heute';
-  S.tab = view; saveSettings();
+  S.tab = view === 'chat' ? 'heute' : view; saveSettings();
   $$('.view').forEach(v => v.classList.toggle('on', v.matches(VIEWS[view])));
   $$('.nav button').forEach(b => b.classList.toggle('sel', b.dataset.go === view));
   $('#bShare').classList.toggle('hide', view !== 'heute');
-  if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
+  const hh = '#' + view + (view === 'chat' && arg ? '/' + arg : ''); if (location.hash !== hh) history.replaceState(null, '', hh);
   window.scrollTo(0, 0);
   if (view === 'heute') await renderPage();
   if (view === 'familie') await renderFamily($('#vFam'), todayK());
   if (view === 'freunde') await renderFriends($('#vFr'));
+  if (view === 'chat') await renderChat($('#vChat'), arg);
   if (view === 'kalender') await renderCalendar($('#vCal'));
   if (view === 'einstellungen') await renderSettings($('#vSet'), {applyLook, swReg: () => swRegP});
   updateFlame();
@@ -46,7 +49,7 @@ async function boot() {
     try { const {connect} = await import('./cloud.js'); const c = await connect(hello, () => S.name, n => { S.name = n; saveSettings(); }); setSocial(c); onDaySaved((day, rec) => { if (rec.published) c.syncDay(day, rec); }); }
     catch (e) { console.warn(e); toast('Der Server ist gerade nicht erreichbar – MeinTag läuft trotzdem.'); }
   }
-  initPage();
+  initPage(); chatBadge();
   initCalendar(day => { setDay(day); show('heute'); });
   $$('.nav button').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
   $('#bLook').addEventListener('click', async () => { const i = LOOKS.findIndex(l => l[0] === S.look), n = LOOKS[(i+1) % LOOKS.length]; await applyLook(n[0]); toast('Design: ' + n[1]); });

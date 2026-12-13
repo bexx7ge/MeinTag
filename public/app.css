@@ -174,7 +174,7 @@ body{background:#111}
 .app{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 .bar{padding-top:max(10px,env(safe-area-inset-top,0px))}
 .bar h1.brand{margin:0;font-size:1.15em;color:#ffbf00;margin-right:6px}
-.nav{position:fixed;left:0;right:0;bottom:0;z-index:15;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#111;border-top:3px solid #ffbf00;padding-bottom:env(safe-area-inset-bottom,0px)}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:15;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:#111;border-top:3px solid #ffbf00;padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav button{min-height:76px;background:none;border:0;color:#fff;font-weight:700;font-size:.8em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 2px}
 .nav button svg{width:32px;height:32px}
 .nav button.sel{background:#ffbf00;color:#111}
