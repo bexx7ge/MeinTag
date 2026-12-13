@@ -10,7 +10,7 @@ Läuft im Browser und lässt sich auf iPhone und Android **zum Home-Bildschirm h
 - **7 Designs per Knopfdruck**: Klassisch, 70er, 80er, Industrial, Weihnachten, Maritim, Blumenwiese. Schrift in drei Größen.
 - **Video beschriften**: Text, Datum, Symbole und gemeinfreie Melodien; ergibt ein neues Video zum Teilen.
 - **Familie**: Seiten der Familie ansehen, mit Herz und Smileys reagieren, kommentieren und mit einer **Video-Antwort (bis 10 Sekunden)** antworten. **Sterne-Serien** für tägliches Reagieren. Im Reiter **Familie & Freunde** sieht man alle aus der Gruppe (eine gemeinsame Gruppe, kein Code nötig) und bestimmt, wer die eigenen Seiten sehen darf.
-- **Seite veröffentlichen:** Die Tagesseite bleibt ein Entwurf, bis man „Jetzt für Familie und Freunde veröffentlichen“ tippt; erst dann sehen es die anderen und bekommen eine Nachricht.
+- **Seite posten:** Die Tagesseite bleibt ein Entwurf, bis man „Jetzt posten“ tippt; erst dann sehen es die anderen und bekommen eine Nachricht.
 - **Kalender-Archiv**: jede Seite wird gespeichert. Suche nach Datum, Tages-, Wochen-, Monats- und Jahresansicht; Videos erscheinen als Vorschaubild mit dem Vermerk „Video“.
 - **Zusammenfassungen** für Woche, Monat und Jahr als **Bild (JPG)** oder **PDF-Heft** zum Herunterladen oder Teilen.
 - **Als Bild teilen** – z. B. in den WhatsApp-Status.

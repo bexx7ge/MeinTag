@@ -45,25 +45,27 @@ function renderBgm() {
 }
 bgm.onBgm(() => { if ($('#bgmBar')) renderBgm(); });
 
-/** Family only sees a page after "veröffentlichen"; afterwards changes are passed on automatically. */
+/** Family only sees a page after "Jetzt posten"; afterwards changes are passed on automatically. */
 function renderPubBar() {
   const bar = $('#pubBar'); if (!bar) return;
   const ds = dayState(cur);
+  const b0 = $('#pubBar2'); if (b0) b0.innerHTML = '';
   if (ds.locked) { bar.innerHTML = '<div class="pub done"><p class="ok">🔒 Dieser Tag ist abgeschlossen. Er bleibt so, wie er ist, und kann nicht mehr geändert werden.</p></div>'; return; }
   const grace = ds.grace ? '<p class="soft">Dieser Tag kann noch bis heute 10 Uhr geändert werden. Danach bleibt er so, wie er ist.</p>' : '';
   if (social?.mode !== 'cloud' || cur > todayK()) { bar.innerHTML = grace; return; }
   bar.innerHTML = rec.published
     ? `<div class="pub done"><p class="ok">✓ Für Familie und Freunde sichtbar. Änderungen werden übernommen.</p></div>`
-    : `<div class="pub"><p><b>Noch ein Entwurf.</b> Familie und Freunde sehen ihn erst nach dem Veröffentlichen.</p><button type="button" class="btn2 big" data-pub>Jetzt veröffentlichen</button></div>`;
+    : `<div class="pub"><p><b>Noch ein Entwurf.</b> Familie und Freunde sehen ihn erst nach dem Posten.</p><button type="button" class="btn2 big" data-pub>Jetzt posten</button></div>`;
+  const b2 = $('#pubBar2'); if (b2) b2.innerHTML = !ds.locked && social?.mode === 'cloud' && cur <= todayK() && !rec.published ? '<div class="pub"><button type="button" class="btn2 big" data-pub>Jetzt posten</button></div>' : '';
   bar.insertAdjacentHTML('beforeend', grace);
 }
 async function publish(btn) {
   if (dayState(cur).locked) { toast('Dieser Tag ist abgeschlossen.'); return renderPage(); }
-  btn.disabled = true; btn.textContent = 'Wird veröffentlicht … bitte warten';
+  btn.disabled = true; btn.textContent = 'Wird gepostet … bitte warten';
   const ok = await social.syncDay(cur, rec);
-  if (!ok) { btn.disabled = false; btn.textContent = 'Jetzt veröffentlichen'; return toast('Das hat nicht geklappt. Bitte Internet prüfen und noch einmal versuchen.'); }
+  if (!ok) { btn.disabled = false; btn.textContent = 'Jetzt posten'; return toast('Das hat nicht geklappt. Bitte Internet prüfen und noch einmal versuchen.'); }
   rec.published = true; await db.put('days', cur, rec); renderPubBar();
-  toast('Veröffentlicht – Familie und Freunde bekommen eine Nachricht');
+  toast('Gepostet – Familie und Freunde bekommen eine Nachricht');
 }
 const save = async () => { if (dayState(cur).locked) { toast('Dieser Tag ist abgeschlossen.'); return renderPage(); } await saveDay(cur, rec); await renderPage(true); };
 
@@ -77,6 +79,7 @@ export function initPage() {
     if (b.hasAttribute('data-bmute')) { await bgm.setMuted(!bgm.muted()); toast(bgm.muted() ? 'Musik ist stumm' : 'Musik ist wieder an'); } });
   $('#bAdd').addEventListener('click', () => addTile(rec, save));
   $('#pubBar').addEventListener('click', e => { const b = e.target.closest('[data-pub]'); if (b) publish(b); });
+  $('#pubBar2')?.addEventListener('click', e => { const b = e.target.closest('[data-pub]'); if (b) publish(b); });
   enableDrag($('#grid'));
   $('#bPrev').addEventListener('click', () => { cur = shiftK(cur, -1); renderPage(); });
   $('#bNext').addEventListener('click', () => { cur = shiftK(cur, 1); renderPage(); });
