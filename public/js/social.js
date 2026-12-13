@@ -52,7 +52,8 @@ export function demoSocial(getName) {
       for (const v of mine.videos) base.videos.push({name:me, url: await db.mediaUrl(v.vid), thumb: await db.mediaUrl(v.thumb), dur:v.dur, mine:true});
       base.my = mine.my; return base; },
     async react(pageId, emoji) { await load(); const r = rx(pageId); r.my = r.my === emoji ? null : emoji; await keep(); if (r.my) await touch(pageId.split('_')[0]); },
-    async comment(pageId, text) { await load(); rx(pageId).comments.push({text, at:Date.now()}); await keep(); await touch(pageId.split('_')[0]); },
+    async uncomment() {},
+    async comment(pageId, text, tile) { await load(); rx(pageId).comments.push({text, tile, at:Date.now()}); await keep(); await touch(pageId.split('_')[0]); },
     async videoReply(pageId, v) { await load(); rx(pageId).videos.push({vid: await db.putMedia(v.blob), thumb: v.thumb ? await db.putMedia(v.thumb) : null, dur:v.dur, at:Date.now()}); await keep(); await touch(pageId.split('_')[0]); },
     canReact: pageId => !pageId.startsWith('me_')
   };
@@ -70,7 +71,7 @@ export async function reactBox(pageId, el, {own = false} = {}) {
     ${counts.length ? `<div class="r sum">${counts.map(([e,n]) => `<span class="pill" title="${esc((r.emojis[e]||[]).join(', '))}">${e} ${n}</span>`).join('')}<span class="soft">${esc(Object.values(r.emojis).flat().filter((x,i,a) => a.indexOf(x)===i).slice(0,4).join(', '))}</span></div>` : (own ? '<p class="soft">Noch keine Reaktionen auf diese Seite.</p>' : '')}
     ${can ? `<div class="r emo" role="group" aria-label="Reagieren">${EMOJI.map(e => `<button type="button" class="emob ${r.my===e?'on':''}" data-emo="${e}" aria-label="Mit ${e} reagieren">${e}</button>`).join('')}</div>` : ''}
     ${r.videos.length ? `<div class="vids">${r.videos.map((v,i) => `<button type="button" class="vrep" data-play="${i}"><span class="vth" style="${v.thumb?`background-image:url('${esc(v.thumb)}')`:''}"><span class="vbadge">▶ Video</span></span><span><b>${esc(v.name)}</b><br>${Math.round(v.dur||0)} Sekunden</span></button>`).join('')}</div>` : ''}
-    ${r.comments.length ? `<ul class="cms">${r.comments.map(c => `<li><b>${esc(c.name)}:</b> ${esc(c.text)}${c.mine ? ' <span class="sent">✓ gesendet</span>' : ''}</li>`).join('')}</ul>` : ''}
+    ${r.comments.filter(c => c.tile == null).length ? `<ul class="cms">${r.comments.filter(c => c.tile == null).map(c => `<li><b>${esc(c.name)}:</b> ${esc(c.text)}${c.mine ? ' <span class="sent">✓ gesendet</span>' : ''}</li>`).join('')}</ul>` : ''}
     ${can ? `<div class="r">${QUICK.map(q => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
     <form class="cm"><input type="text" aria-label="Kommentar schreiben" placeholder="Kommentar schreiben …" maxlength="300"><button type="submit">Senden</button></form>
     <button type="button" class="vbtn" data-vrec>${ico('film')} Mit Video antworten (bis ${VMAX} Sek.)</button>` : ''}`;
@@ -92,32 +93,66 @@ export function famBadge() {
   const run = async () => { try { if (social?.mode !== 'cloud') return set(0); const d = todayK(); const f = await social.feed(d); set(f.filter(p => p.slots && !localStorage.getItem(`mt_seen_${d}_${p.ownerId || p.name}`)).length); } catch (e) {} };
   famBadge.refresh = run; clearInterval(famBadge.t); famBadge.t = setInterval(run, 90000); setTimeout(run, 3500);
 }
-export async function renderFamily(root, day) {
+export async function renderFamily(root, day, pick) {
+  if (pick) famSel = pick;
   const me = await social.streak();
   const msg = me.s==='ok' ? 'Prima! Sie haben heute Ihren Stern verdient.' : me.s==='warn' ? 'Heute noch eine Seite liken, kommentieren oder mit Smiley versehen – sonst verblasst Ihr Stern.' : 'Reagieren Sie heute auf eine Seite, dann verdienen Sie sich Ihren Stern für heute.';
-  const feed = await social.feed(day);
+  let feed = await social.feed(day);
+  const seen0 = p => !p.slots || localStorage.getItem(`mt_seen_${day}_${p.ownerId || p.name}`);
+  feed = feed.map((p, i) => [p, i]).sort((a, b) => (seen0(a[0]) ? 1 : 0) - (seen0(b[0]) ? 1 : 0) || a[1] - b[1]).map(x => x[0]); // neue Beiträge zuerst
   const ids = feed.map((p, i) => p.ownerId || p.name);
   const seenK = id => `mt_seen_${day}_${id}`;
   const isNew = (p, id) => !!p.slots && !localStorage.getItem(seenK(id));
   if (famSel && !ids.includes(famSel)) famSel = '';
   const chips = feed.length > 1 ? `<div class="pchips" role="group" aria-label="Personen"><button type="button" class="pchip ${famSel ? '' : 'on'}" data-who="">Alle</button>${feed.map((p, i) => `<button type="button" class="pchip ${famSel === ids[i] ? 'on' : ''}" data-who="${esc(ids[i])}">${esc(p.name)}${isNew(p, ids[i]) ? '<i class="ndot" title="neu"></i>' : ''}</button>`).join('')}</div>` : '';
-  root.innerHTML = `<div class="streak slim"><div class="bigf ${me.s==='off'?'flame off':''}">${FLAME}</div><div class="grow"><div class="num">${me.n} ${me.n===1?'Tag':'Tage'} <span class="mid">Sterne-Serie</span></div><div class="sm">${msg}</div></div></div>
-    <details class="howstar"><summary>So bekommen Sie Ihren Stern</summary><p>Reagieren Sie heute auf eine Seite aus Ihrer Familie oder von Ihren Freunden, mit einem Herz, einem Smiley, einem Kommentar oder einer Video-Antwort. Das genügt für einen Stern am Tag. Reagieren Sie an mehreren Tagen hintereinander, wächst Ihre Sterne-Serie. Lassen Sie einen Tag aus, beginnt sie von vorn.</p><div class="ms">${MILES.map(([n,l]) => `<span class="${me.n>=n?'got':''}">${l}</span>`).join('')}</div></details>
-    <div class="days"><button type="button" class="b" data-fd="-1">◀ Vortag</button><b class="dlabel">${esc(fmtLong(day))}</b><button type="button" class="b" data-fd="1" ${day>=todayK()?'disabled':''}>Folgetag ▶</button></div>
+  const lower = `<div class="streak slim"><div class="bigf ${me.s==='off'?'flame off':''}">${FLAME}</div><div class="grow"><div class="num">${me.n} ${me.n===1?'Tag':'Tage'} <span class="mid">Sterne-Serie</span></div><div class="sm">${msg}</div></div></div>
+    <details class="howstar"><summary>So bekommen Sie Ihren Stern</summary><p>Reagieren Sie heute auf eine Seite aus Ihrer Familie oder von Ihren Freunden, mit einem Herz, einem Smiley, einem Kommentar oder einer Video-Antwort. Das genügt für einen Stern am Tag. Reagieren Sie an mehreren Tagen hintereinander, wächst Ihre Sterne-Serie. Lassen Sie einen Tag aus, beginnt sie von vorn.</p><div class="ms">${MILES.map(([n,l]) => `<span class="${me.n>=n?'got':''}">${l}</span>`).join('')}</div></details>`;
+  root.innerHTML = `<div class="days cmp"><button type="button" class="b" data-fd="-1">◀ Vortag</button><b class="dlabel">${esc(fmtLong(day))}</b><button type="button" class="b" data-fd="1" ${day>=todayK()?'disabled':''}>Folgetag ▶</button></div>
     ${chips}
     ${feed.length ? '' : `<div class="empty"><p class="big">Noch niemand in Ihrer Gruppe.</p><p>Sobald Sie jemanden einladen oder eingeladen werden, erscheint die Person hier und im Reiter <b>Familie &amp; Freunde</b>.</p></div>`}
     ${feed.map((p, i) => (famSel && famSel !== ids[i]) ? '' : `<section class="fr" data-look="${esc(p.look||'klassik')}" data-i="${i}"><div class="hd"><div class="in"><div class="nm">${avatarHTML(p, true)}<h2>${esc(p.name)}</h2></div><span class="dt">${isNew(p, ids[i]) ? '<b class="newt">neu</b> ' : ''}${esc(p.rel||'')}${p.flame?` <span class="flame ${p.flame.s==='off'?'off':''}" title="Herz">${FLAME}${p.flame.n}</span>`:''}</span></div></div>
-      ${p.slots ? `<div class="grid">${p.slots.map((s, j) => tileHTML(s, j, ctxFor(day, id => p.media[id] || '', {live:true}), false)).join('')}</div>` : `<p class="empty">${p.pastHidden ? `${esc(p.name)} zeigt ältere Tage nicht.` : `Von ${esc(p.name)} gibt es für diesen Tag hier noch nichts zu sehen.`}</p>`}
+      ${p.slots ? `<div class="grid">${p.slots.map((s, j) => tileHTML(s, j, ctxFor(day, id => p.media[id] || '', {live:true}), false).replace('<div class="tile"', `<div class="tile" data-ti="${j}"`)).join('')}</div>` : `<p class="empty">${p.pastHidden ? `${esc(p.name)} zeigt ältere Tage nicht.` : `Von ${esc(p.name)} gibt es für diesen Tag hier noch nichts zu sehen.`}</p>`}
       ${p.slots && p.flame?.s==='warn' ? `<div class="warn">Der Stern mit ${esc(p.name)} verblasst heute, wenn Sie nicht reagieren.</div>` : ''}
       ${p.slots && p.bgm ? `<button type="button" class="btn2 gr bgmb" data-bgm="${+p.bgm}">♪ Musik der Seite abspielen</button>` : ''}
       ${p.slots ? `<div class="acts" data-rx="${esc(p.pageId)}"></div>` : ''}</section>`).join('')}
+    ${lower}
     ${social.mode==='demo' ? '<p class="note">Beispielpersonen: So sieht es aus, sobald Ihre Familie verbunden ist (Reiter Familie &amp; Freunde).</p>' : ''}`;
   // seed shift so sample pages differ from each other
-  feed.forEach((p, i) => { if (p.seedShift && (!famSel || famSel === ids[i]) && p.slots) { const c = ctxFor(day, id => p.media[id] || '', {live:true}); c.seed += p.seedShift; $(`.fr[data-i="${i}"] .grid`, root).innerHTML = p.slots.map((s, j) => tileHTML(s, j, c, false)).join(''); } });
-  $$('[data-rx]', root).forEach(el => reactBox(el.dataset.rx, el));
+  feed.forEach((p, i) => { if (p.seedShift && (!famSel || famSel === ids[i]) && p.slots) { const c = ctxFor(day, id => p.media[id] || '', {live:true}); c.seed += p.seedShift; $(`.fr[data-i="${i}"] .grid`, root).innerHTML = p.slots.map((s, j) => tileHTML(s, j, c, false).replace('<div class="tile"', `<div class="tile" data-ti="${j}"`)).join(''); } });
+  $$('[data-rx]', root).forEach(el => { reactBox(el.dataset.rx, el); tileComments(el.closest('.fr'), el.dataset.rx); });
   const bl = () => $$('[data-bgm]', root).forEach(x => { x.textContent = bgm.playing() === +x.dataset.bgm ? '■ Musik stoppen' : '♪ Musik der Seite abspielen'; });
   root._off?.(); root._off = bgm.onBgm(bl); bl();
   feed.forEach((p, i) => { if (p.slots && (!famSel || famSel === ids[i])) localStorage.setItem(seenK(ids[i]), '1'); });
   famBadge.refresh?.();
-  root.onclick = e => { const w = e.target.closest('[data-who]'); if (w) { famSel = w.dataset.who; renderFamily(root, day); return; } const m = e.target.closest('[data-bgm]'); if (m) { if (bgm.muted()) return toast('Die Musik ist stumm geschaltet (Einstellungen oder Reiter „Meine Seite“).'); bgm.toggle(+m.dataset.bgm); return; } const b = e.target.closest('[data-fd]'); if (b) renderFamily(root, shiftK(day, +b.dataset.fd)); };
+  root.onclick = e => { const w = e.target.closest('[data-who]'); if (w) { famSel = w.dataset.who; renderFamily(root, day); return; } const tl = e.target.closest('.fr .tile[data-ti]'); if (tl && !e.target.closest('button,a,audio,video,input,textarea,select,.tcm')) { openTileSheet(tl, tl.closest('.fr').querySelector('[data-rx]').dataset.rx); return; } const m = e.target.closest('[data-bgm]'); if (m) { if (bgm.muted()) return toast('Die Musik ist stumm geschaltet (Einstellungen oder Reiter „Meine Seite“).'); bgm.toggle(+m.dataset.bgm); return; } const b = e.target.closest('[data-fd]'); if (b) renderFamily(root, shiftK(day, +b.dataset.fd)); };
+}
+
+/* ---------- Reaktionen auf einzelne Bausteine ---------- */
+async function tileComments(sec, pageId) {
+  if (!sec) return; let r; try { r = await social.reactions(pageId); } catch (e) { return; }
+  const by = {}; r.comments.filter(c => c.tile != null).forEach(c => (by[c.tile] = by[c.tile] || []).push(c));
+  const can = social.canReact(pageId);
+  $$('.tile[data-ti]', sec).forEach(t => { $('.tcm', t)?.remove(); $('.tbub', t)?.remove(); const l = by[t.dataset.ti] || [];
+    if (l.length) t.insertAdjacentHTML('beforeend', `<div class="tcm">${l.map(c => `<div class="cm1"><b>${esc(c.name)}:</b> ${esc(c.text)}${c.mine ? ' <span class="sent">✓ gesendet</span>' : ''}</div>`).join('')}</div>`);
+    if (can || l.length) t.insertAdjacentHTML('afterbegin', `<span class="tbub ${l.length ? '' : 'n0'}" aria-hidden="true">💬${l.length ? ' ' + l.length : ''}</span>`); });
+}
+let tsTimer;
+function openTileSheet(tile, pageId) {
+  if (!social.canReact(pageId)) return;
+  const ti = +tile.dataset.ti, name = $('.th span', tile)?.textContent || 'Baustein';
+  $$('.tile.tsel').forEach(x => x.classList.remove('tsel')); tile.classList.add('tsel');
+  let sh = $('#tsheet'); if (!sh) { sh = document.createElement('div'); sh.id = 'tsheet'; document.body.appendChild(sh); }
+  sh.innerHTML = `<div class="tsh"><button type="button" class="tx" data-tx aria-label="Schließen">✕</button><h4>Zu „${esc(name)}“</h4>
+    <div class="tem">${['❤️','😀','👍','🎉','🌸'].map(e => `<button type="button" data-t="${e}" aria-label="${e} senden">${e}</button>`).join('')}</div>
+    <div class="tq">${['Lecker!','Wunderschön!','Hab dich lieb!'].map(q => `<button type="button" data-t="${q}">${q}</button>`).join('')}</div>
+    <form class="tf"><input type="text" aria-label="Eigener Kommentar" placeholder="Eigener Kommentar …" maxlength="300"><button type="submit">Senden</button></form></div>`;
+  sh.className = 'on';
+  const close = () => { sh.className = ''; tile.classList.remove('tsel'); };
+  const send = async txt => { const sec = tile.closest('.fr'); let id; try { id = await social.comment(pageId, txt, ti); } catch (e) { return toast('Das hat nicht geklappt.'); }
+    close(); await tileComments(sec, pageId);
+    let u = $('#tundo'); if (!u) { u = document.createElement('div'); u.id = 'tundo'; document.body.appendChild(u); }
+    u.innerHTML = `<span>✓ Gesendet: ${esc(txt)}</span><button type="button">Rückgängig</button>`; u.className = 'on'; clearTimeout(tsTimer); tsTimer = setTimeout(() => { u.className = ''; }, 5000);
+    $('button', u).onclick = async () => { u.className = ''; if (id != null) { try { await social.uncomment(pageId, id); } catch (e) {} await tileComments(sec, pageId); } }; };
+  sh.onclick = e => { if (e.target.closest('[data-tx]')) return close(); const b = e.target.closest('[data-t]'); if (b) send(b.dataset.t); };
+  sh.onsubmit = e => { e.preventDefault(); const i = $('input', sh), x = i.value.trim(); if (x) send(x.slice(0, 300)); };
 }

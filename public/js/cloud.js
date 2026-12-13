@@ -109,7 +109,7 @@ export async function connect(hello, getName, setName = () => {}) {
       try {
         const d = await call('GET', `/api/pages/${pageId}/reactions`);
         d.reactions.forEach(x => { (out.emojis[x.emoji] = out.emojis[x.emoji] || []).push(x.name || 'Jemand'); if (x.author === uid) out.my = x.emoji; });
-        d.comments.forEach(x => out.comments.push({name: x.name || 'Jemand', text: x.text, mine: x.author === uid}));
+        d.comments.forEach(x => out.comments.push({id: x.id, tile: x.tile, name: x.name || 'Jemand', text: x.text, mine: x.author === uid}));
         d.videos.forEach(x => out.videos.push({name: x.name || 'Jemand', url: mediaUrl(x.path), thumb: mediaUrl(x.thumb_path), dur: Number(x.dur), mine: x.author === uid}));
       } catch (e) { console.warn('reactions', e); }
       return out;
@@ -120,7 +120,8 @@ export async function connect(hello, getName, setName = () => {}) {
       if (mine === emoji) { await call('DELETE', `/api/pages/${pageId}/reaction`); return; }
       await call('PUT', `/api/pages/${pageId}/reaction`, {emoji}); await fed();
     },
-    async comment(pageId, text) { await call('POST', `/api/pages/${pageId}/comments`, {text}); await fed(); },
+    async comment(pageId, text, tile) { const r = await call('POST', `/api/pages/${pageId}/comments`, {text, tile: tile ?? null}); await fed(); return r.id; },
+    async uncomment(pageId, id) { await call('DELETE', `/api/pages/${pageId}/comments?id=${id}`); },
     async videoReply(pageId, v) {
       const vid = await db.putMedia(v.blob), th = v.thumb ? await db.putMedia(v.thumb) : null;
       const path = await upload(vid, 'replies'), thumb = th ? await upload(th, 'replies') : '';

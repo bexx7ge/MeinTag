@@ -49,7 +49,7 @@ export async function renderFeedCard(root) {
   if (!list.length) return;
   const el = document.createElement('div'); el.className = 'set cifeed';
   el.innerHTML = `<h2>Wie geht es …?</h2><ul class="clist">${list.map(p => `<li><div class="row">${avatarHTML({avatar: social.chatUrl(p.avatar), shape: p.shape, name: p.name})}<span><b>${esc(p.name)}</b></span></div><span class="cface" title="${FACES[p.mood - 1][1]}">${FACES[p.mood - 1][0]}</span></li>`).join('')}</ul>`;
-  root.prepend(el);
+  root.append(el);
 }
 
 /** Settings block. */

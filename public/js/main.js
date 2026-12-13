@@ -29,7 +29,7 @@ async function show(view) {
   const hh = '#' + view + (view === 'chat' && arg ? '/' + arg : ''); if (location.hash !== hh) history.replaceState(null, '', hh);
   window.scrollTo(0, 0);
   if (view === 'heute') { await renderPage(); renderBar(); }
-  if (view === 'familie') { await renderFamily($('#vFam'), todayK()); renderFeedCard($('#vFam')); }
+  if (view === 'familie') { await renderFamily($('#vFam'), todayK(), arg); renderFeedCard($('#vFam')); }
   if (view === 'freunde') await renderFriends($('#vFr'));
   if (view === 'chat') await renderChat($('#vChat'), arg);
   if (view === 'kalender') await renderCalendar($('#vCal'));
