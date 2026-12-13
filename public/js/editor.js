@@ -130,9 +130,9 @@ export function customize(rec, save) {
 }
 
 export function addTile(rec, save) {
-  const pick = new Set(), keys = Object.keys(T);
-  const body = () => `${dlgTop('Welche Bausteine sollen dazukommen?', 'Tippen Sie auf alle Bausteine, die Sie möchten (✓). Dann unten auf „Übernehmen“.')}
-    <div class="ch multi">${keys.map(k => `<button type="button" data-type="${k}" aria-pressed="${pick.has(k)}" class="${pick.has(k) ? 'sel' : ''}"><span class="chk" aria-hidden="true">${pick.has(k) ? '✓' : ''}</span>${ico(T[k].i)}${esc(T[k].n)}</button>`).join('')}</div>
+  const pick = new Set(), have = new Set(rec.slots.map(x => x.type)), keys = Object.keys(T).filter(k => !have.has(k));   // only Bausteine that are not on the page yet
+  const body = () => `${dlgTop('Welche Bausteine sollen dazukommen?', keys.length ? 'Tippen Sie auf alle Bausteine, die Sie möchten (✓). Dann unten auf „Übernehmen“.' : 'Alle Bausteine sind schon auf Ihrer Seite.')}
+    ${keys.length ? '' : '<p>Mit dem ✕ an einem Baustein können Sie ihn entfernen. Dann steht er hier wieder zur Auswahl.</p>'}<div class="ch multi">${keys.map(k => `<button type="button" data-type="${k}" aria-pressed="${pick.has(k)}" class="${pick.has(k) ? 'sel' : ''}"><span class="chk" aria-hidden="true">${pick.has(k) ? '✓' : ''}</span>${ico(T[k].i)}${esc(T[k].n)}</button>`).join('')}</div>
     <div class="foot"><button type="button" class="btn2 gr" data-close>Abbrechen</button><button type="button" class="btn2" data-ok ${pick.size ? '' : 'disabled'}>Übernehmen${pick.size ? ` (${pick.size})` : ''}</button></div>`;
   const dlg = openDlg(body()), keep = () => dlg.scrollTop;
   dlg.onclick = async e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (b.hasAttribute('data-close')) return closeDlg();
