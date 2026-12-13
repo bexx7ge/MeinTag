@@ -20,7 +20,7 @@ export async function renderPage(keep) {
   $('#app').dataset.look = rec.look || S.look;
   $('#dt').textContent = fmtLong(cur);
   $('#who').textContent = S.name ? `${S.name}s Tag` : 'Mein Tag';
-  { const a = social?.avatar?.(); $('#hAv').innerHTML = a && a.url ? avatarHTML({...a, name: S.name}, true) : ''; }
+  { const a = social?.avatar?.(); $('#hAv').innerHTML = a ? `<button type="button" class="avbtn" data-goavatar aria-label="Profilbild ${a.url ? 'ändern' : 'hinzufügen'}">${avatarHTML({...a, name: S.name}, true)}${a.url ? '' : '<small>Profilbild</small>'}</button>` : ''; }
   $('#bToday').disabled = cur === todayK();
   $('#bNext').disabled = cur >= shiftK(todayK(), 7);
   $('#grid').innerHTML = rec.slots.map((s, i) => tileHTML(s, i, c, true)).join('');
@@ -48,6 +48,7 @@ const save = async () => { await saveDay(cur, rec); await renderPage(true); };
 export function initPage() {
   $('#grid').addEventListener('click', e => { if (Date.now() < noClickUntil) { e.preventDefault(); e.stopPropagation(); return; } const rm = e.target.closest('.rm'); if (rm) { e.stopPropagation(); return removeTile(+rm.dataset.rm); } if (e.target.closest('a,video')) return; const t = e.target.closest('.tile'); if (t) editTile(cur, rec, +t.dataset.i, save); });
   $('#grid').addEventListener('keydown', e => { if (e.target.closest('.rm')) return; if ((e.key==='Enter'||e.key===' ') && e.target.classList.contains('tile')) { e.preventDefault(); editTile(cur, rec, +e.target.dataset.i, save); } });
+  $('#hAv').addEventListener('click', e => { if (!e.target.closest('[data-goavatar]')) return; document.querySelector('.nav [data-go="einstellungen"]')?.click(); setTimeout(() => document.getElementById('avSet')?.scrollIntoView({behavior:'smooth', block:'start'}), 600); });
   $('#bAdd').addEventListener('click', () => addTile(rec, save));
   $('#bCustom').addEventListener('click', () => customize(rec, save));
   $('#pubBar').addEventListener('click', e => { const b = e.target.closest('[data-pub]'); if (b) publish(b); });

@@ -307,3 +307,6 @@ body.dragging{cursor:grabbing;-webkit-user-select:none;user-select:none}
 .avc{display:block;width:100%;max-width:320px;border-radius:12px;border:2px solid #c9a227;touch-action:none;cursor:grab;margin:6px 0}
 .avc.port{max-width:240px}
 #avZ{width:100%;max-width:320px}
+.avbtn{display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.avbtn small{font-size:.7em;font-weight:700;text-decoration:underline}
+#hAv:empty{display:none}

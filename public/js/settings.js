@@ -23,7 +23,7 @@ export async function renderSettings(root, {applyLook, swReg}) {
   const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
   root.innerHTML = `
   <div class="set"><h2><label for="sName">Ihr Name</label></h2><p>Erscheint oben auf Ihrer Seite und bei Ihrer Familie und Ihren Freunden.</p><input type="text" id="sName" value="${esc(S.name)}" placeholder="z. B. Ilse" maxlength="30"></div>
-  ${cloud && social.avatar ? `<div class="set"><h2>Ihr Profilbild</h2><p>Erscheint bei Ihrer Familie und Ihren Freunden neben Ihrem Namen. Sie können Querformat oder Hochformat wählen.</p>
+  ${cloud && social.avatar ? `<div class="set" id="avSet"><h2>Ihr Profilbild</h2><p>Erscheint bei Ihrer Familie und Ihren Freunden neben Ihrem Namen. Sie können Querformat oder Hochformat wählen.</p>
     <div class="row avrow">${avatarHTML({...social.avatar(), name: S.name}, true)}<span class="up"><button type="button" class="btn2" data-avpick>Profilbild wählen</button>${social.avatar().url ? '<button type="button" class="btn2 gr" data-avdel>Entfernen</button>' : ''}</span></div></div>` : ''}
   <div class="set"><h2>Design</h2><div class="sw">${LOOKS.map(([k,n,c]) => `<button type="button" data-look="${k}" class="${k===S.look?'sel':''}"><div class="s1" style="background:linear-gradient(90deg,${c[0]} 0 50%,${c[1]} 50% 80%,${c[2]} 80%)"></div><div class="s2">${esc(n)}</div></button>`).join('')}</div></div>
   ${admin ? `<div class="set"><h2>Personen zu MeinTag einladen</h2><p>Neue Personen kann <b>nur der Ersteller</b> (Sie) einladen. Jede Einladung gilt für eine Person und 30 Tage. Wer sie annimmt, ist automatisch mit Ihnen verbunden.</p>
