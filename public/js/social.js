@@ -53,7 +53,7 @@ export function demoSocial(getName) {
       base.my = mine.my; return base; },
     async react(pageId, emoji) { await load(); const r = rx(pageId); r.my = r.my === emoji ? null : emoji; await keep(); if (r.my) await touch(pageId.split('_')[0]); },
     async uncomment() {},
-    async comment(pageId, text, tile) { await load(); rx(pageId).comments.push({text, tile, at:Date.now()}); await keep(); await touch(pageId.split('_')[0]); },
+    async comment(pageId, text, tile, tname) { await load(); rx(pageId).comments.push({text, tile, at:Date.now()}); await keep(); await touch(pageId.split('_')[0]); },
     async videoReply(pageId, v) { await load(); rx(pageId).videos.push({vid: await db.putMedia(v.blob), thumb: v.thumb ? await db.putMedia(v.thumb) : null, dur:v.dur, at:Date.now()}); await keep(); await touch(pageId.split('_')[0]); },
     canReact: pageId => !pageId.startsWith('me_')
   };
@@ -63,6 +63,7 @@ export let social = null;
 export const setSocial = s => { social = s; };
 
 /* ---------- Reaction box (under a page) ---------- */
+const tileName = (el, ti) => { const t = (el.closest('.fr') || document.getElementById('page'))?.querySelector(`.tile[data-ti="${ti}"] .th span, .tile[data-i="${ti}"] .th span`); return t ? t.textContent.trim() : ''; };
 export async function reactBox(pageId, el, {own = false} = {}) {
   const r = await social.reactions(pageId); const can = social.canReact(pageId);
   if (!can) { r.comments = r.comments.filter(c => !c.mine); r.videos = r.videos.filter(v => !v.mine); } // eigene Seite: nur Reaktionen anderer
@@ -71,7 +72,7 @@ export async function reactBox(pageId, el, {own = false} = {}) {
     ${counts.length ? `<div class="r sum">${counts.map(([e,n]) => `<span class="pill" title="${esc((r.emojis[e]||[]).join(', '))}">${e} ${n}</span>`).join('')}<span class="soft">${esc(Object.values(r.emojis).flat().filter((x,i,a) => a.indexOf(x)===i).slice(0,4).join(', '))}</span></div>` : (own ? '<p class="soft">Noch keine Reaktionen auf diese Seite.</p>' : '')}
     ${can ? `<div class="r emo" role="group" aria-label="Reagieren">${EMOJI.map(e => `<button type="button" class="emob ${r.my===e?'on':''}" data-emo="${e}" aria-label="Mit ${e} reagieren">${e}</button>`).join('')}</div>` : ''}
     ${r.videos.length ? `<div class="vids">${r.videos.map((v,i) => `<button type="button" class="vrep" data-play="${i}"><span class="vth" style="${v.thumb?`background-image:url('${esc(v.thumb)}')`:''}"><span class="vbadge">▶ Video</span></span><span><b>${esc(v.name)}</b><br>${Math.round(v.dur||0)} Sekunden</span></button>`).join('')}</div>` : ''}
-    ${r.comments.filter(c => c.tile == null).length ? `<ul class="cms">${r.comments.filter(c => c.tile == null).map(c => `<li><b>${esc(c.name)}:</b> ${esc(c.text)}${c.mine ? ' <span class="sent">✓ gesendet</span>' : ''}</li>`).join('')}</ul>` : ''}
+    ${r.comments.length ? `<ul class="cms">${r.comments.map(c => `<li><b>${esc(c.name)}:</b> ${c.tile != null && tileName(el, c.tile) ? `<i>Zu „${esc(tileName(el, c.tile))}“:</i> ` : ''}${esc(c.text)}${c.mine ? ' <span class="sent">✓ gesendet</span>' : ''}</li>`).join('')}</ul>` : ''}
     ${can ? `<div class="r">${QUICK.map(q => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
     <form class="cm"><input type="text" aria-label="Kommentar schreiben" placeholder="Kommentar schreiben …" maxlength="300"><button type="submit">Senden</button></form>
     <button type="button" class="vbtn" data-vrec>${ico('film')} Mit Video antworten (bis ${VMAX} Sek.)</button>` : ''}`;
@@ -128,13 +129,13 @@ export async function renderFamily(root, day, pick) {
 }
 
 /* ---------- Reaktionen auf einzelne Bausteine ---------- */
-async function tileComments(sec, pageId) {
+export async function tileComments(sec, pageId) {
   if (!sec) return; let r; try { r = await social.reactions(pageId); } catch (e) { return; }
   const by = {}; r.comments.filter(c => c.tile != null).forEach(c => (by[c.tile] = by[c.tile] || []).push(c));
   const can = social.canReact(pageId);
-  $$('.tile[data-ti]', sec).forEach(t => { $('.tcm', t)?.remove(); $('.tbub', t)?.remove(); const l = by[t.dataset.ti] || [];
+  $$('.tile[data-ti], .tile[data-i]', sec).forEach(t => { $('.tcm', t)?.remove(); $('.tbub', t)?.remove(); const l = by[t.dataset.ti ?? t.dataset.i] || [];
     if (l.length) t.insertAdjacentHTML('beforeend', `<div class="tcm">${l.map(c => `<div class="cm1"><b>${esc(c.name)}:</b> ${esc(c.text)}${c.mine ? ' <span class="sent">✓ gesendet</span>' : ''}</div>`).join('')}</div>`);
-    if (can || l.length) t.insertAdjacentHTML('afterbegin', `<span class="tbub ${l.length ? '' : 'n0'}" aria-hidden="true">💬${l.length ? ' ' + l.length : ''}</span>`); });
+    if ((can && t.dataset.ti != null) || l.length) t.insertAdjacentHTML('afterbegin', `<span class="tbub ${l.length ? '' : 'n0'}" aria-hidden="true">💬${l.length ? ' ' + l.length : ''}</span>`); });
 }
 let tsTimer;
 function openTileSheet(tile, pageId) {
@@ -148,11 +149,11 @@ function openTileSheet(tile, pageId) {
     <form class="tf"><input type="text" aria-label="Eigener Kommentar" placeholder="Eigener Kommentar …" maxlength="300"><button type="submit">Senden</button></form></div>`;
   sh.className = 'on';
   const close = () => { sh.className = ''; tile.classList.remove('tsel'); };
-  const send = async txt => { const sec = tile.closest('.fr'); let id; try { id = await social.comment(pageId, txt, ti); } catch (e) { return toast('Das hat nicht geklappt.'); }
-    close(); await tileComments(sec, pageId);
+  const send = async txt => { const sec = tile.closest('.fr'); let id; try { id = await social.comment(pageId, txt, ti, name); } catch (e) { return toast('Das hat nicht geklappt.'); }
+    close(); await tileComments(sec, pageId); { const rx = $('[data-rx]', sec); if (rx) reactBox(pageId, rx); }
     let u = $('#tundo'); if (!u) { u = document.createElement('div'); u.id = 'tundo'; document.body.appendChild(u); }
     u.innerHTML = `<span>✓ Gesendet: ${esc(txt)}</span><button type="button">Rückgängig</button>`; u.className = 'on'; clearTimeout(tsTimer); tsTimer = setTimeout(() => { u.className = ''; }, 5000);
-    $('button', u).onclick = async () => { u.className = ''; if (id != null) { try { await social.uncomment(pageId, id); } catch (e) {} await tileComments(sec, pageId); } }; };
+    $('button', u).onclick = async () => { u.className = ''; if (id != null) { try { await social.uncomment(pageId, id); } catch (e) {} await tileComments(sec, pageId); { const rx = $('[data-rx]', sec); if (rx) reactBox(pageId, rx); } } }; };
   sh.onclick = e => { if (e.target.closest('[data-tx]')) return close(); const b = e.target.closest('[data-t]'); if (b) send(b.dataset.t); };
   sh.onsubmit = e => { e.preventDefault(); const i = $('input', sh), x = i.value.trim(); if (x) send(x.slice(0, 300)); };
 }

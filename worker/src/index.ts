@@ -143,7 +143,7 @@ const bodyJson = async (req: Request) => { try { return (await req.json()) as an
 const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
 
 // ---------- Sterne-Serien und Benachrichtigungen ----------
-async function activity(env: Env, me: Member, pageId: string, kind: "reaction" | "comment" | "video", extra: string, quiet = false) {
+async function activity(env: Env, me: Member, pageId: string, kind: "reaction" | "comment" | "video", extra: string, tname = "") {
   const today = berlin().day, owner = ownerOf(pageId), st: D1PreparedStatement[] = [];
   st.push(env.DB.prepare("update members set streak_count = ?, streak_last = ? where id = ?").bind(bump(me.streak_count, me.streak_last, today), today, me.id));
   if (owner !== me.id) {
@@ -160,7 +160,7 @@ async function activity(env: Env, me: Member, pageId: string, kind: "reaction" |
   if (lastP && Date.now() - Number(lastP.value) < 600_000) return;
   const mark = async (n: number) => { if (n > 0) await env.DB.prepare("insert into kv (key, value) values (?, ?) on conflict (key) do update set value = excluded.value").bind(gk, String(Date.now())).run(); };
   if (kind === "reaction") await mark(await notify(env, owner, "likes", `${who} hat auf Ihre Seite reagiert ${extra}`.trim(), "Schauen Sie mal, wer an Sie denkt!", "#heute"));
-  if (kind === "comment") await mark(await notify(env, owner, "likes", `${who} hat kommentiert`, extra.slice(0, 80), "#heute"));
+  if (kind === "comment") await mark(await notify(env, owner, "likes", tname ? `${who} hat „${tname}“ kommentiert` : `${who} hat kommentiert`, extra.slice(0, 80), "#heute"));
   if (kind === "video") await mark(await notify(env, owner, "videos", `${who} hat Ihnen eine Video-Antwort geschickt`, "Jetzt ansehen", "#heute"));
 }
 
@@ -630,7 +630,7 @@ async function route(c: Ctx): Promise<Response> {
       const b = await bodyJson(req), text = String(b.text ?? "").trim().slice(0, 500); if (!text) throw bad("bad_request");
       const tile = Number.isInteger(b.tile) && b.tile >= 0 && b.tile < 60 ? b.tile : null;
       const r = await env.DB.prepare("insert into comments (page_id, author, name, text, tile, at) values (?, ?, ?, ?, ?, ?)").bind(pageId, me.id, me.name, text, tile, Date.now()).run();
-      await activity(env, me, pageId, "comment", text); return json({ ok: true, id: r.meta.last_row_id });
+      await activity(env, me, pageId, "comment", text, tile == null ? "" : String(b.tname ?? "").slice(0, 60)); return json({ ok: true, id: r.meta.last_row_id });
     }
     if (what === "comments" && M === "DELETE") {
       const id = Number(url.searchParams.get("id")); if (!id) throw bad("bad_request");

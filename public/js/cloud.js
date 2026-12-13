@@ -120,7 +120,7 @@ export async function connect(hello, getName, setName = () => {}) {
       if (mine === emoji) { await call('DELETE', `/api/pages/${pageId}/reaction`); return; }
       await call('PUT', `/api/pages/${pageId}/reaction`, {emoji}); await fed();
     },
-    async comment(pageId, text, tile) { const r = await call('POST', `/api/pages/${pageId}/comments`, {text, tile: tile ?? null}); await fed(); return r.id; },
+    async comment(pageId, text, tile, tname) { const r = await call('POST', `/api/pages/${pageId}/comments`, {text, tile: tile ?? null, tname: tname || ''}); await fed(); return r.id; },
     async uncomment(pageId, id) { await call('DELETE', `/api/pages/${pageId}/comments?id=${id}`); },
     async videoReply(pageId, v) {
       const vid = await db.putMedia(v.blob), th = v.thumb ? await db.putMedia(v.thumb) : null;

@@ -5,7 +5,7 @@ import {ctxFor, tileHTML, T} from './tiles.js';
 import * as db from './db.js';
 import {S, getDay, saveDay} from './store.js';
 import {editTile, addTile} from './editor.js';
-import {social, reactBox} from './social.js';
+import {social, reactBox, tileComments} from './social.js';
 import {filmPic} from './content.js';
 import {avatarHTML} from './avatar.js';
 import * as bgm from './bgm.js';
@@ -29,7 +29,7 @@ export async function renderPage(keep) {
   document.querySelectorAll('.tipbar, #bAdd').forEach(el => el.hidden = lk);
   $('#grid').innerHTML = rec.slots.map((s, i) => tileHTML(s, i, c, !lk)).join('');
   const own = $('#ownRx');
-  if (social) reactBox(social.myPageId(cur), own, {own:true});
+  if (social) { reactBox(social.myPageId(cur), own, {own:true}); tileComments($('#page'), social.myPageId(cur)); }
   renderPubBar();
   renderBgm();
 }
