@@ -19,7 +19,8 @@ const MSG = {
   over_request_rate_limit: 'Zu viele Versuche. Bitte in ein paar Minuten noch einmal.', over_email_send_rate_limit: 'Zu viele Versuche. Bitte später noch einmal.',
   email_not_confirmed: 'Die E-Mail-Adresse ist noch nicht bestätigt. Bitte den Link in der E-Mail antippen.',
   invite_invalid: 'Diese Einladung gibt es nicht mehr oder sie wurde schon benutzt. Bitte um eine neue bitten.',
-  admin_exists: 'Es gibt schon einen Ersteller. Bitte um eine Einladung bitten.', not_signed_in: 'Bitte zuerst anmelden.'
+  admin_exists: 'Es gibt schon einen Ersteller. Bitte um eine Einladung bitten.', not_signed_in: 'Bitte zuerst anmelden.',
+  admin_email_mismatch: 'Mit dieser E-Mail-Adresse darf das erste Konto nicht angelegt werden.', name_missing: 'Bitte Ihren Namen eintragen.', network: 'Keine Internetverbindung.'
 };
 export function authMsg(e) {
   const k = e?.code && MSG[e.code] ? e.code : Object.keys(MSG).find(k => (e?.message || '').includes(k));
@@ -33,7 +34,7 @@ const pwField = (label, auto) => `<h3><label for="gPw">${label}</label></h3><div
 
 /**
  * Shows the sign-in screen until a member is signed in. Resolves when that is done.
- * h: {user(), signIn(mail, pw), signUp(mail, pw, name), signOut(), isMember(), join(code, name), becomeAdmin(name), readInvite(code)}
+ * h: {user(), signIn(mail, pw), register(mail, pw, name, code), registerAdmin(mail, pw, name), signOut(), readInvite(code)}
  */
 export function gate(h) {
   const el = document.createElement('div'); el.className = 'gate'; el.id = 'gate';
@@ -45,12 +46,6 @@ export function gate(h) {
     const err = t => { const e = $('.gerr', el); if (e) { e.textContent = t; e.hidden = !t; } };
     const card = (title, body) => { el.innerHTML = `<div class="gin"><div class="glogo">MeinTag</div><div class="set"><h2>${esc(title)}</h2>${body}<p class="warn gerr" hidden></p></div></div>`; el.scrollTop = 0; setTimeout(() => $('input', el)?.focus(), 30); };
     const val = id => ($('#' + id, el)?.value || '').trim();
-
-    async function afterSignIn(name) {
-      if (await h.isMember()) return finish();
-      if (code) { try { await h.join(code, name); return finish(); } catch (e) { code = ''; forgetInvite(); return screens.locked(authMsg(e)); } }
-      screens.locked();
-    }
 
     const screens = {
       async login(note = '') {
@@ -90,11 +85,6 @@ export function gate(h) {
           ${pwField('Passwort (mindestens 6 Zeichen)', 'new-password')}
           <div class="up"><button class="btn2" type="submit">Konto anlegen</button></div></form>
           <p><button type="button" class="lnk" data-go="login">Zurück zur Anmeldung</button></p>`);
-      },
-      locked(msg = '') {
-        card('Noch nicht freigeschaltet', `<p>Sie sind als <b>${esc(h.user()?.email || '')}</b> angemeldet, aber für MeinTag fehlt noch die Einladung. Bitte den Einladungs-Link öffnen oder den Code eintippen.</p>
-          <div class="up"><button class="btn2" type="button" data-go="code">Code eintippen</button><button class="btn2 gr" type="button" data-out>Abmelden</button></div>`);
-        if (msg) err(msg);
       }
     };
 
@@ -102,34 +92,30 @@ export function gate(h) {
       const b = e.target.closest('button'); if (!b || b.type === 'submit') return;
       if (b.dataset.eye) { const i = $('#' + b.dataset.eye, el); i.type = i.type === 'password' ? 'text' : 'password'; return; }
       if (b.dataset.go) { if (b.dataset.go === 'login') { code = ''; invite = null; forgetInvite(); } return screens[b.dataset.go](); }
-      if (b.hasAttribute('data-out')) { await h.signOut(); code = ''; forgetInvite(); return screens.login(); }
     });
 
     el.addEventListener('submit', async e => {
       e.preventDefault(); const f = e.target.dataset.f, b = $('button[type=submit]', e.target); err(''); busy(b, true);
       try {
-        if (f === 'login') { await h.signIn(val('gMail'), $('#gPw', el).value); return await afterSignIn(''); }
+        if (f === 'login') { await h.signIn(val('gMail'), $('#gPw', el).value); return finish(); }
         if (f === 'register') {
           const name = val('gName'); if (!name) throw new Error('Bitte Ihren Namen eintragen.');
-          await h.signUp(val('gMail'), $('#gPw', el).value, name); return await afterSignIn(name);
+          await h.register(val('gMail'), $('#gPw', el).value, name, code); return finish();
         }
         if (f === 'code') {
           code = val('gCode').toUpperCase().replace(/[^A-Z0-9]/g, '');
           invite = await h.readInvite(code).catch(() => null);
           if (!invite) { code = ''; throw new Error('Diese Einladung gibt es nicht oder sie ist abgelaufen. Bitte um eine neue bitten.'); }
           sessionStorage.setItem('meintagInvite', code);
-          return h.user() ? await afterSignIn('') : screens.register();
+          return screens.register();
         }
         if (f === 'admin') {
-          const name = val('gName');
-          try { await h.signUp(val('gMail'), $('#gPw', el).value, name); }
-          catch (x) { if (!/already|exists/.test((x.code || '') + (x.message || ''))) throw x; await h.signIn(val('gMail'), $('#gPw', el).value); }
-          if (await h.isMember()) return finish();
-          await h.becomeAdmin(name); return finish();
+          const name = val('gName'); if (!name) throw new Error('Bitte Ihren Namen eintragen.');
+          await h.registerAdmin(val('gMail'), $('#gPw', el).value, name); return finish();
         }
       } catch (x) { err(authMsg(x)); busy(b, false); }
     });
 
-    (async () => { if (h.user()) await afterSignIn(''); else screens.login(); })();
+    screens.login();
   });
 }

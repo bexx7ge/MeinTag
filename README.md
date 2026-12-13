@@ -17,40 +17,36 @@ Läuft im Browser und lässt sich auf iPhone und Android **zum Home-Bildschirm h
 - **Sicherung** aller Seiten, Fotos und Videos als Datei.
 - **Anmelden mit E-Mail und Passwort.** Neue Leute kommen nur mit einer **Einladung (QR-Code oder Link)** dazu, die der Ersteller in den Einstellungen macht. Wer eingeladen wird, ist gleich mit ihm verbunden. Passwort vergessen? Der Ersteller gibt unter „Mitglieder“ ein neues.
 
-Ohne Supabase-Einrichtung läuft MeinTag vollständig auf dem Gerät und zeigt im Bereich „Familie“ eine Beispiel-Familie. Mit Supabase (kostenloser Einstieg, kein Google-Konto nötig) sind Familien verbunden.
+Ohne Server läuft MeinTag vollständig auf dem Gerät und zeigt im Bereich „Familie“ eine Beispiel-Familie. Mit dem Server (Cloudflare, kostenloser Rahmen, kein Google-Konto nötig) sind Familien verbunden.
 
 ## Einrichten
 
 Schritt für Schritt: [docs/EINRICHTUNG.md](docs/EINRICHTUNG.md). Kurz:
-1. GitHub: *Settings → Pages → Source: GitHub Actions*. Die App erscheint unter `https://<name>.github.io/meintag/`.
-2. Supabase-Projekt anlegen (Anmeldung mit GitHub oder E-Mail).
-3. In GitHub die Variable `SUPABASE_PROJECT_REF` und die Secrets `SUPABASE_ACCESS_TOKEN` und `SUPABASE_DB_PASSWORD` setzen.
-4. Der nächste Lauf von „Veröffentlichen“ richtet Datenbank, Anmeldung, Push und Funktionen ein und verbindet die App.
+1. Cloudflare: Konto-ID notieren, R2 aktivieren, Zugangsschlüssel (Vorlage „Edit Cloudflare Workers“) erstellen.
+2. GitHub: Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID`, Variable `ADMIN_EMAIL` anlegen.
+3. „Veröffentlichen“ starten – das richtet Datenbank, Speicher, Push und die App ein und nennt die Adresse.
 
 ## Lokal ausprobieren
 
+Nur die App (mit Beispiel-Familie):
 ```
-cd public
-python3 -m http.server 8080
+cd public && python3 -m http.server 8080
 ```
-Dann http://localhost:8080 öffnen.
+Mit Server (Anmeldung, Familie, Fotos – alles lokal simuliert):
+```
+cd worker && npm install
+npx wrangler d1 migrations apply DB --local
+npx wrangler dev --local        # http://localhost:8787
+```
 
 ## Aufbau
 
 | Ordner/Datei | Inhalt |
 |---|---|
-| `public/` | die Web-App (ohne Build-Schritt): `index.html`, `app.css`, `sw.js` (offline + Push), `manifest.webmanifest`, `config.js` |
-| `public/js/` | `main.js` Start und Navigation · `page.js` Tagesseite · `tiles.js` Kacheln · `editor.js` Bearbeiten, Collage, Video-Studio · `media.js` Fotos, Videos, Aufnahme · `social.js` Familie, Reaktionen, Flammen · `cloud.js` Supabase · `auth.js` Anmelden und Einladungen · `calendar.js` Kalender · `summary.js` JPG/PDF · `settings.js` Einstellungen · `db.js` Speicher (IndexedDB) |
-| `public/vendor/` | supabase-js (gebündelt), html2canvas, jsPDF, QR-Code – lokal, damit die App offline läuft |
-| `supabase/migrations/` | Datenbank mit Rechten (nur verbundene Familie sieht Seiten, Fotos und Videos), Einladungen, Flammen, stündlicher Zeitplan |
-| `supabase/functions/push` | Push-Nachrichten (Web-Push mit VAPID, ohne Google) |
-| `supabase/functions/admin` | Neues Passwort für ein Mitglied (nur der Ersteller) |
-| `.github/workflows/deploy.yml` | Prüfen, Supabase einrichten, auf GitHub Pages veröffentlichen |
-
-## Mit lokaler Supabase testen
-
-```
-npx supabase start          # braucht Docker
-npx supabase functions serve
-```
-In `public/config.js` dann `supabaseUrl: "http://127.0.0.1:54321"` und den angezeigten „Publishable key“ eintragen (nicht einchecken).
+| `public/` | die Web-App (ohne Build-Schritt): `index.html`, `app.css`, `sw.js` (offline + Push), `manifest.webmanifest` |
+| `public/js/` | `main.js` Start und Navigation · `page.js` Tagesseite · `tiles.js` Kacheln · `editor.js` Bearbeiten, Collage, Video-Studio · `media.js` Fotos, Videos, Aufnahme · `social.js` Familie, Reaktionen, Flammen · `cloud.js` Verbindung zum Server · `auth.js` Anmelden und Einladungen · `calendar.js` Kalender · `summary.js` JPG/PDF · `settings.js` Einstellungen · `db.js` Speicher (IndexedDB) |
+| `public/vendor/` | html2canvas, jsPDF, QR-Code – lokal, damit die App offline läuft |
+| `worker/src/index.ts` | Server (Cloudflare Worker): Anmeldung, Einladungen, Familie, Reaktionen, Flammen, Fotos/Videos, stündlicher Zeitplan |
+| `worker/src/push.ts` | Web-Push (RFC 8291, VAPID) ohne Google |
+| `worker/migrations/` | Datenbank (D1) |
+| `.github/workflows/deploy.yml` | Prüfen und bei Cloudflare veröffentlichen |

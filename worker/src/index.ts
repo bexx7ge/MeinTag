@@ -1,0 +1,395 @@
+// MeinTag – Server auf Cloudflare: Anmeldung, Einladungen, Familie, Reaktionen, Fotos/Videos (R2), Web-Push.
+// Die App-Dateien (../public) und diese Schnittstelle (/api/...) laufen unter derselben Adresse.
+import { b64u, newVapid, sendPush, type Vapid } from "./push";
+
+interface Env { DB: D1Database; MEDIA: R2Bucket; ASSETS: Fetcher; ADMIN_EMAIL?: string }
+type Member = { id: string; email: string; name: string; admin: number; code: string; settings: string; streak_count: number; streak_last: string | null; pw_salt: string; pw_hash: string };
+type Ctx = { env: Env; req: Request; url: URL; ctx: ExecutionContext; me: Member | null };
+
+const TZ = "Europe/Berlin";
+const DAY = 864e5;
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const MAX_MEDIA = 50 * 1024 * 1024;
+const enc = new TextEncoder();
+
+class HttpError extends Error { constructor(public status: number, public code: string) { super(code); } }
+const bad = (code: string, status = 400) => new HttpError(status, code);
+
+const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
+
+const hex = (b: ArrayBuffer | Uint8Array) => [...(b instanceof Uint8Array ? b : new Uint8Array(b))].map((x) => x.toString(16).padStart(2, "0")).join("");
+const sha256 = async (s: string) => hex(await crypto.subtle.digest("SHA-256", enc.encode(s)));
+const randHex = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const randCode = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
+const safeEq = (a: string, b: string) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+
+function berlin(d = new Date(), tz = TZ) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" })
+    .formatToParts(d).map((x) => [x.type, x.value]));
+  return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
+}
+const bump = (cnt: number, last: string | null, today: string) => {
+  if (last === today) return cnt;
+  return last === berlin(new Date(Date.now() - DAY)).day ? cnt + 1 : 1;
+};
+
+// ---------- Anmeldung ----------
+// Das Passwort wird schon im Browser mit PBKDF2 zu einem 64-stelligen Schlüssel (pw) umgerechnet;
+// der Server speichert davon nur einen gesalzenen SHA-256. Das spart Rechenzeit auf dem Server.
+const validPw = (pw: unknown): pw is string => typeof pw === "string" && /^[0-9a-f]{64}$/.test(pw);
+const cleanEmail = (e: unknown) => { const s = String(e ?? "").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s) || s.length > 120) throw bad("email_address_invalid"); return s; };
+const cleanName = (n: unknown) => String(n ?? "").trim().slice(0, 30);
+
+async function hashPw(pw: string) { const salt = randHex(16); return { salt, hash: await sha256(salt + ":" + pw) }; }
+
+async function newSession(c: Ctx, userId: string): Promise<string> {
+  const token = randHex(32);
+  await c.env.DB.prepare("insert into sessions (token_hash, user_id, expires_at) values (?, ?, ?)").bind(await sha256(token), userId, Date.now() + 365 * DAY).run();
+  c.ctx.waitUntil(c.env.DB.prepare("delete from sessions where expires_at < ?").bind(Date.now()).run());
+  return `mt=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${365 * 86400}${c.url.protocol === "https:" ? "; Secure" : ""}`;
+}
+
+async function memberFromCookie(env: Env, req: Request): Promise<Member | null> {
+  const m = (req.headers.get("Cookie") || "").match(/(?:^|;\s*)mt=([0-9a-f]{64})/);
+  if (!m) return null;
+  return await env.DB.prepare("select m.* from sessions s join members m on m.id = s.user_id where s.token_hash = ? and s.expires_at > ?").bind(await sha256(m[1]), Date.now()).first<Member>();
+}
+
+async function throttle(env: Env, email: string, ok?: boolean) {
+  const key = "fail:" + email, row = await env.DB.prepare("select value from kv where key = ?").bind(key).first<{ value: string }>();
+  const st = row ? JSON.parse(row.value) as { n: number; t: number } : { n: 0, t: 0 };
+  if (Date.now() - st.t > 15 * 60e3) { st.n = 0; }
+  if (ok === undefined) { if (st.n >= 8) throw bad("over_request_rate_limit", 429); return; }
+  const next = ok ? { n: 0, t: Date.now() } : { n: st.n + 1, t: Date.now() };
+  await env.DB.prepare("insert into kv (key, value) values (?, ?) on conflict (key) do update set value = excluded.value").bind(key, JSON.stringify(next)).run();
+}
+
+const publicMember = (m: Member) => ({ id: m.id, name: m.name, email: m.email, admin: !!m.admin, code: m.code, settings: JSON.parse(m.settings || "{}"), streak: { n: m.streak_count, last: m.streak_last } });
+
+async function uniqueCode(env: Env) {
+  for (;;) { const c = randCode(6); if (!(await env.DB.prepare("select 1 from members where code = ?").bind(c).first())) return c; }
+}
+
+async function register(c: Ctx, body: any, admin: boolean): Promise<Response> {
+  const email = cleanEmail(body.email), name = cleanName(body.name);
+  if (!validPw(body.pw)) throw bad("weak_password");
+  if (!name) throw bad("name_missing");
+  if (await c.env.DB.prepare("select 1 from members where email = ?").bind(email).first()) throw bad("user_already_exists");
+  const id = crypto.randomUUID(), now = Date.now(), { salt, hash } = await hashPw(body.pw), code = await uniqueCode(c.env);
+  const st: D1PreparedStatement[] = [];
+  let inv: any = null;
+  if (admin) {
+    if (await c.env.DB.prepare("select 1 from members limit 1").first()) throw bad("admin_exists");
+    if (c.env.ADMIN_EMAIL && c.env.ADMIN_EMAIL.trim().toLowerCase() !== email) throw bad("admin_email_mismatch", 403);
+  } else {
+    const ic = String(body.invite ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    inv = await c.env.DB.prepare("select * from app_invites where code = ? and used = 0 and expires_at > ?").bind(ic, now).first();
+    if (!inv) throw bad("invite_invalid");
+  }
+  st.push(c.env.DB.prepare("insert into members (id, email, name, admin, code, invite, pw_salt, pw_hash, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, email, name, admin ? 1 : 0, code, inv?.code ?? null, salt, hash, now));
+  if (inv) {
+    st.push(c.env.DB.prepare("update app_invites set used = 1, used_by = ?, used_name = ?, used_at = ? where code = ? and used = 0").bind(id, name, now, inv.code));
+    st.push(c.env.DB.prepare("insert or ignore into contacts (owner_id, other_id, name, created_at) values (?, ?, ?, ?)").bind(id, inv.by_id, inv.by_name, now));
+    st.push(c.env.DB.prepare("insert or ignore into contacts (owner_id, other_id, name, created_at) values (?, ?, ?, ?)").bind(inv.by_id, id, name, now));
+  }
+  await c.env.DB.batch(st);
+  const cookie = await newSession(c, id);
+  if (inv) c.ctx.waitUntil(notify(c.env, inv.by_id, "pages", `${name} ist jetzt bei MeinTag`, "Ihre Einladung wurde angenommen.", "#familie"));
+  const me = await c.env.DB.prepare("select * from members where id = ?").bind(id).first<Member>();
+  return json({ me: publicMember(me!) }, 200, { "Set-Cookie": cookie });
+}
+
+// ---------- Hilfen ----------
+const need = (c: Ctx): Member => { if (!c.me) throw bad("not_signed_in", 401); return c.me; };
+const needAdmin = (c: Ctx): Member => { const m = need(c); if (!m.admin) throw bad("not_admin", 403); return m; };
+const ownerOf = (pageId: string) => pageId.split("_")[0];
+async function canSee(env: Env, me: Member, owner: string) {
+  if (me.id === owner) return true;
+  return !!(await env.DB.prepare("select 1 from contacts where owner_id = ? and other_id = ?").bind(owner, me.id).first());
+}
+const bodyJson = async (req: Request) => { try { return (await req.json()) as any; } catch { throw bad("bad_request"); } };
+const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+// ---------- Flammen und Benachrichtigungen ----------
+async function activity(env: Env, me: Member, pageId: string, kind: "reaction" | "comment" | "video", extra: string) {
+  const today = berlin().day, owner = ownerOf(pageId), st: D1PreparedStatement[] = [];
+  st.push(env.DB.prepare("update members set streak_count = ?, streak_last = ? where id = ?").bind(bump(me.streak_count, me.streak_last, today), today, me.id));
+  if (owner !== me.id) {
+    const pair = [owner, me.id].sort().join("_");
+    const f = await env.DB.prepare("select count, last_day from flames where pair = ?").bind(pair).first<{ count: number; last_day: string }>();
+    st.push(env.DB.prepare("insert into flames (pair, count, last_day) values (?, ?, ?) on conflict (pair) do update set count = excluded.count, last_day = excluded.last_day")
+      .bind(pair, bump(f?.count ?? 0, f?.last_day ?? null, today), today));
+  }
+  await env.DB.batch(st);
+  if (owner === me.id) return;
+  const who = me.name || "Jemand";
+  if (kind === "reaction") await notify(env, owner, "likes", `${who} hat auf Ihre Seite reagiert ${extra}`.trim(), "Schauen Sie mal, wer an Sie denkt!", "#heute");
+  if (kind === "comment") await notify(env, owner, "likes", `${who} hat kommentiert`, extra.slice(0, 80), "#heute");
+  if (kind === "video") await notify(env, owner, "videos", `${who} hat Ihnen eine Video-Antwort geschickt`, "Jetzt ansehen", "#heute");
+}
+
+async function getVapid(env: Env): Promise<Vapid> {
+  const row = await env.DB.prepare("select value from kv where key = 'vapid'").first<{ value: string }>();
+  if (row) return JSON.parse(row.value);
+  const v = await newVapid();
+  await env.DB.prepare("insert or ignore into kv (key, value) values ('vapid', ?)").bind(JSON.stringify(v)).run();
+  const again = await env.DB.prepare("select value from kv where key = 'vapid'").first<{ value: string }>();
+  return JSON.parse(again!.value);
+}
+
+type Kind = "pages" | "likes" | "videos" | "reminder" | "streak";
+async function notify(env: Env, uid: string, kind: Kind, title: string, body: string, link: string): Promise<number> {
+  try {
+    const m = await env.DB.prepare("select settings from members where id = ?").bind(uid).first<{ settings: string }>();
+    if (!m) return 0;
+    const s = JSON.parse(m.settings || "{}") as Record<string, any>;
+    if ((s.push ?? {})[kind] === false) return 0;
+    if (s.quiet !== false) {
+      const h = berlin(new Date(), s.timeZone || TZ).hour, from = s.quietFrom ?? 21, to = s.quietTo ?? 8;
+      if (from > to ? h >= from || h < to : h >= from && h < to) return 0;
+    }
+    const subs = (await env.DB.prepare("select endpoint, sub from push_subscriptions where user_id = ?").bind(uid).all<{ endpoint: string; sub: string }>()).results;
+    if (!subs.length) return 0;
+    const v = await getVapid(env);
+    let sent = 0;
+    for (const x of subs) {
+      try {
+        const status = await sendPush(JSON.parse(x.sub), { title, body, link, tag: kind }, v, "mailto:meintag@example.org");
+        if (status === 404 || status === 410) await env.DB.prepare("delete from push_subscriptions where endpoint = ?").bind(x.endpoint).run();
+        else if (status < 300) sent++;
+        else console.warn("push status", status);
+      } catch (e) { console.warn("push failed", String(e)); }
+    }
+    return sent;
+  } catch (e) { console.warn("notify", String(e)); return 0; }
+}
+
+/** Stündlich: 9 Uhr Erinnerung an die Tagesseite, 18 Uhr Warnung vor dem Ausgehen der Flamme. */
+async function tick(env: Env) {
+  const { day, hour } = berlin();
+  const users = (await env.DB.prepare("select distinct m.id, m.streak_count, m.streak_last from push_subscriptions p join members m on m.id = p.user_id").all<{ id: string; streak_count: number; streak_last: string | null }>()).results;
+  if (hour === 9) for (const u of users) {
+    if (!(await env.DB.prepare("select 1 from pages where owner_id = ? and day = ?").bind(u.id, day).first()))
+      await notify(env, u.id, "reminder", "Guten Morgen!", "Ihre Tagesseite für heute wartet schon auf Sie.", "#heute");
+  }
+  if (hour === 18) {
+    const yd = berlin(new Date(Date.now() - DAY)).day;
+    for (const u of users) if (u.streak_last === yd && u.streak_count >= 2)
+      await notify(env, u.id, "streak", `Ihre Flamme brennt seit ${u.streak_count} Tagen`, "Heute noch ein Herz oder einen Kommentar geben, sonst geht sie aus!", "#familie");
+  }
+}
+
+// ---------- Fotos und Videos (R2) ----------
+async function putMedia(c: Ctx, path: string): Promise<Response> {
+  const me = need(c);
+  if (!/^[0-9a-f-]{36}\/(media|replies)\/[A-Za-z0-9._-]{1,80}$/.test(path) || path.split("/")[0] !== me.id) throw bad("forbidden", 403);
+  const type = (c.req.headers.get("Content-Type") || "").split(";")[0];
+  if (!/^(image|video)\//.test(type)) throw bad("bad_type");
+  const len = Number(c.req.headers.get("Content-Length") || 0);
+  if (!len || !c.req.body) throw bad("length_required", 411);
+  if (len > MAX_MEDIA) throw bad("too_large", 413);
+  await c.env.MEDIA.put(path, c.req.body, { httpMetadata: { contentType: type } });
+  return json({ ok: true });
+}
+
+async function getMedia(c: Ctx, path: string): Promise<Response> {
+  const me = need(c);
+  const owner = path.split("/")[0];
+  if (!/^[0-9a-f-]{36}$/.test(owner) || !(await canSee(c.env, me, owner))) throw bad("forbidden", 403);
+  const head = await c.env.MEDIA.head(path);
+  if (!head) throw bad("not_found", 404);
+  const size = head.size, h = new Headers({ "Content-Type": head.httpMetadata?.contentType || "application/octet-stream", "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=86400", ETag: head.httpEtag });
+  const m = (c.req.headers.get("Range") || "").match(/^bytes=(\d*)-(\d*)$/);
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])), end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start >= size || start > end) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
+    const obj = await c.env.MEDIA.get(path, { range: { offset: start, length: end - start + 1 } });
+    if (!obj) throw bad("not_found", 404);
+    h.set("Content-Range", `bytes ${start}-${end}/${size}`); h.set("Content-Length", String(end - start + 1));
+    return new Response(obj.body, { status: 206, headers: h });
+  }
+  const obj = await c.env.MEDIA.get(path);
+  if (!obj) throw bad("not_found", 404);
+  h.set("Content-Length", String(size));
+  return new Response(obj.body, { headers: h });
+}
+
+// ---------- Schnittstelle ----------
+async function route(c: Ctx): Promise<Response> {
+  const { env, req, url } = c, p = url.pathname.replace(/\/+$/, ""), M = req.method;
+  let m: RegExpMatchArray | null;
+
+  if (p === "/api/hello" && M === "GET") {
+    const v = await getVapid(env);
+    return json({ app: "meintag", vapidPublicKey: v.publicKey, hasMembers: !!(await env.DB.prepare("select 1 from members limit 1").first()) });
+  }
+  if ((m = p.match(/^\/api\/invite\/([A-Za-z0-9]{4,16})$/)) && M === "GET") {
+    const r = await env.DB.prepare("select by_name, name from app_invites where code = ? and used = 0 and expires_at > ?").bind(m[1].toUpperCase(), Date.now()).first();
+    return r ? json(r) : json({ error: "invite_invalid" }, 404);
+  }
+  if (p === "/api/register" && M === "POST") return register(c, await bodyJson(req), false);
+  if (p === "/api/register-admin" && M === "POST") return register(c, await bodyJson(req), true);
+  if (p === "/api/login" && M === "POST") {
+    const b = await bodyJson(req), email = cleanEmail(b.email);
+    await throttle(env, email);
+    const u = validPw(b.pw) ? await env.DB.prepare("select * from members where email = ?").bind(email).first<Member>() : null;
+    if (!u || !safeEq(await sha256(u.pw_salt + ":" + b.pw), u.pw_hash)) { await throttle(env, email, false); throw bad("invalid_credentials", 401); }
+    await throttle(env, email, true);
+    return json({ me: publicMember(u) }, 200, { "Set-Cookie": await newSession(c, u.id) });
+  }
+  if (p === "/api/logout" && M === "POST") {
+    const t = (req.headers.get("Cookie") || "").match(/(?:^|;\s*)mt=([0-9a-f]{64})/);
+    if (t) await env.DB.prepare("delete from sessions where token_hash = ?").bind(await sha256(t[1])).run();
+    return json({ ok: true }, 200, { "Set-Cookie": "mt=; Path=/; HttpOnly; Max-Age=0" });
+  }
+
+  // ab hier nur angemeldet
+  if (p === "/api/me" && M === "GET") return json({ me: publicMember(need(c)) });
+  if (p === "/api/me" && M === "PATCH") {
+    const me = need(c), b = await bodyJson(req), st: D1PreparedStatement[] = [];
+    if (typeof b.name === "string") { const n = cleanName(b.name); if (n) { st.push(env.DB.prepare("update members set name = ? where id = ?").bind(n, me.id), env.DB.prepare("update contacts set name = ? where other_id = ?").bind(n, me.id)); } }
+    if (b.settings && typeof b.settings === "object") { const s = JSON.stringify({ ...JSON.parse(me.settings || "{}"), ...b.settings }); if (s.length < 4000) st.push(env.DB.prepare("update members set settings = ? where id = ?").bind(s, me.id)); }
+    if (st.length) await env.DB.batch(st);
+    return json({ me: publicMember((await env.DB.prepare("select * from members where id = ?").bind(me.id).first<Member>())!) });
+  }
+  if (p === "/api/password" && M === "POST") {
+    const me = need(c), b = await bodyJson(req); if (!validPw(b.pw)) throw bad("weak_password");
+    const { salt, hash } = await hashPw(b.pw);
+    await env.DB.prepare("update members set pw_salt = ?, pw_hash = ? where id = ?").bind(salt, hash, me.id).run();
+    return json({ ok: true });
+  }
+
+  if (p === "/api/contacts" && M === "GET") {
+    const me = need(c);
+    return json((await env.DB.prepare("select other_id as id, name, rel from contacts where owner_id = ? order by created_at").bind(me.id).all()).results);
+  }
+  if (p === "/api/contacts" && M === "POST") {
+    const me = need(c), b = await bodyJson(req), code = String(b.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const other = await env.DB.prepare("select id, name from members where code = ?").bind(code).first<{ id: string; name: string }>();
+    if (!other) throw bad("code_unknown", 404);
+    if (other.id === me.id) throw bad("own_code");
+    const now = Date.now(), rel = String(b.rel ?? "").slice(0, 30);
+    await env.DB.batch([
+      env.DB.prepare("insert into contacts (owner_id, other_id, name, rel, created_at) values (?, ?, ?, ?, ?) on conflict (owner_id, other_id) do update set rel = excluded.rel").bind(me.id, other.id, other.name, rel, now),
+      env.DB.prepare("insert or ignore into contacts (owner_id, other_id, name, created_at) values (?, ?, ?, ?)").bind(other.id, me.id, me.name, now)]);
+    return json({ name: other.name });
+  }
+  if ((m = p.match(/^\/api\/contacts\/([0-9a-f-]{36})$/)) && M === "DELETE") {
+    const me = need(c);
+    await env.DB.prepare("delete from contacts where (owner_id = ? and other_id = ?) or (owner_id = ? and other_id = ?)").bind(me.id, m[1], m[1], me.id).run();
+    return json({ ok: true });
+  }
+
+  if (p === "/api/invites" && M === "GET") {
+    const me = needAdmin(c);
+    return json((await env.DB.prepare("select code, name, used, used_name, expires_at from app_invites where by_id = ? order by created_at desc").bind(me.id).all()).results);
+  }
+  if (p === "/api/invites" && M === "POST") {
+    const me = needAdmin(c), b = await bodyJson(req), now = Date.now();
+    let code = ""; do { code = randCode(8); } while (await env.DB.prepare("select 1 from app_invites where code = ?").bind(code).first());
+    await env.DB.prepare("insert into app_invites (code, by_id, by_name, name, created_at, expires_at) values (?, ?, ?, ?, ?, ?)").bind(code, me.id, me.name, cleanName(b.name), now, now + 30 * DAY).run();
+    return json({ code });
+  }
+  if ((m = p.match(/^\/api\/invites\/([A-Z0-9]{8})$/)) && M === "DELETE") {
+    const me = needAdmin(c); await env.DB.prepare("delete from app_invites where code = ? and by_id = ?").bind(m[1], me.id).run(); return json({ ok: true });
+  }
+  if (p === "/api/members" && M === "GET") {
+    needAdmin(c); return json((await env.DB.prepare("select id, name, email, created_at from members order by created_at").all()).results);
+  }
+  if ((m = p.match(/^\/api\/members\/([0-9a-f-]{36})\/password$/)) && M === "POST") {
+    needAdmin(c); const b = await bodyJson(req); if (!validPw(b.pw)) throw bad("weak_password");
+    if (!(await env.DB.prepare("select 1 from members where id = ?").bind(m[1]).first())) throw bad("unknown_member", 404);
+    const { salt, hash } = await hashPw(b.pw);
+    await env.DB.batch([env.DB.prepare("update members set pw_salt = ?, pw_hash = ? where id = ?").bind(salt, hash, m[1]), env.DB.prepare("delete from sessions where user_id = ?").bind(m[1])]);
+    return json({ ok: true });
+  }
+
+  if ((m = p.match(/^\/api\/pages\/(\d{4}-\d{2}-\d{2})$/)) && M === "PUT") {
+    const me = need(c), b = await bodyJson(req), day = m[1], id = `${me.id}_${day}`;
+    const slots = JSON.stringify(b.slots ?? []), media = JSON.stringify(b.media ?? {});
+    if (slots.length > 400_000 || media.length > 100_000) throw bad("too_large", 413);
+    const existed = await env.DB.prepare("select 1 from pages where id = ?").bind(id).first();
+    await env.DB.prepare("insert into pages (id, owner_id, owner_name, day, look, slots, media, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do update set owner_name = excluded.owner_name, look = excluded.look, slots = excluded.slots, media = excluded.media, updated_at = excluded.updated_at")
+      .bind(id, me.id, me.name, day, String(b.look ?? "klassik").slice(0, 20), slots, media, Date.now()).run();
+    if (!existed && day === berlin().day) c.ctx.waitUntil((async () => {
+      const cs = (await env.DB.prepare("select owner_id from contacts where other_id = ?").bind(me.id).all<{ owner_id: string }>()).results;
+      for (const x of cs) await notify(env, x.owner_id, "pages", `${me.name || "Jemand"} hat eine neue Tagesseite`, "Schauen Sie mal rein!", "#familie");
+    })());
+    return json({ ok: true });
+  }
+  if (p === "/api/feed" && M === "GET") {
+    const me = need(c), day = url.searchParams.get("day") || ""; if (!isDay(day)) throw bad("bad_request");
+    const cs = (await env.DB.prepare("select other_id, name, rel from contacts where owner_id = ? order by created_at").bind(me.id).all<{ other_id: string; name: string; rel: string }>()).results;
+    const out = [];
+    for (const x of cs) {
+      const pg = await env.DB.prepare("select owner_name, look, slots, media from pages where id = ?").bind(`${x.other_id}_${day}`).first<any>();
+      const fl = await env.DB.prepare("select count, last_day from flames where pair = ?").bind([me.id, x.other_id].sort().join("_")).first<any>();
+      out.push({ ownerId: x.other_id, name: x.name, rel: x.rel, flame: fl ? { count: fl.count, last_day: fl.last_day } : null,
+        page: pg ? { owner_name: pg.owner_name, look: pg.look, slots: JSON.parse(pg.slots), media: JSON.parse(pg.media) } : null });
+    }
+    return json(out);
+  }
+
+  if ((m = p.match(/^\/api\/pages\/([0-9a-f-]{36}_\d{4}-\d{2}-\d{2})\/(reactions|reaction|comments|videos)$/))) {
+    const me = need(c), pageId = m[1], what = m[2];
+    if (!(await canSee(env, me, ownerOf(pageId)))) throw bad("forbidden", 403);
+    if (what === "reactions" && M === "GET") {
+      const [rx, cm, vd] = await Promise.all([
+        env.DB.prepare("select author, name, emoji from reactions where page_id = ? order by at").bind(pageId).all<any>(),
+        env.DB.prepare("select author, name, text from comments where page_id = ? order by at").bind(pageId).all<any>(),
+        env.DB.prepare("select author, name, path, thumb_path, dur from videos where page_id = ? order by at").bind(pageId).all<any>()]);
+      return json({ reactions: rx.results, comments: cm.results, videos: vd.results });
+    }
+    if (!(await env.DB.prepare("select 1 from pages where id = ?").bind(pageId).first())) throw bad("no_page", 404);
+    if (what === "reaction" && M === "PUT") {
+      const b = await bodyJson(req), emoji = String(b.emoji ?? "").slice(0, 16); if (!emoji) throw bad("bad_request");
+      const had = await env.DB.prepare("select 1 from reactions where page_id = ? and author = ?").bind(pageId, me.id).first();
+      await env.DB.prepare("insert into reactions (page_id, author, name, emoji, at) values (?, ?, ?, ?, ?) on conflict (page_id, author) do update set emoji = excluded.emoji, name = excluded.name").bind(pageId, me.id, me.name, emoji, Date.now()).run();
+      if (!had) await activity(env, me, pageId, "reaction", emoji);
+      return json({ ok: true });
+    }
+    if (what === "reaction" && M === "DELETE") { await env.DB.prepare("delete from reactions where page_id = ? and author = ?").bind(pageId, me.id).run(); return json({ ok: true }); }
+    if (what === "comments" && M === "POST") {
+      const b = await bodyJson(req), text = String(b.text ?? "").trim().slice(0, 500); if (!text) throw bad("bad_request");
+      await env.DB.prepare("insert into comments (page_id, author, name, text, at) values (?, ?, ?, ?, ?)").bind(pageId, me.id, me.name, text, Date.now()).run();
+      await activity(env, me, pageId, "comment", text); return json({ ok: true });
+    }
+    if (what === "videos" && M === "POST") {
+      const b = await bodyJson(req), path = String(b.path ?? ""), thumb = String(b.thumb ?? "");
+      const dur = Math.min(23, Math.max(0, Number(b.dur) || 0));
+      if (path.split("/")[0] !== me.id || (thumb && thumb.split("/")[0] !== me.id)) throw bad("forbidden", 403);
+      await env.DB.prepare("insert into videos (page_id, author, name, path, thumb_path, dur, at) values (?, ?, ?, ?, ?, ?, ?)").bind(pageId, me.id, me.name, path, thumb, dur, Date.now()).run();
+      await activity(env, me, pageId, "video", ""); return json({ ok: true });
+    }
+  }
+
+  if (p === "/api/push" && M === "POST") {
+    const me = need(c), b = await bodyJson(req), s = b.subscription;
+    if (!s?.endpoint || !s?.keys?.p256dh || !s?.keys?.auth || !/^https:\/\//.test(s.endpoint)) throw bad("bad_request");
+    await env.DB.prepare("insert into push_subscriptions (endpoint, user_id, sub, created_at) values (?, ?, ?, ?) on conflict (endpoint) do update set user_id = excluded.user_id, sub = excluded.sub")
+      .bind(s.endpoint, me.id, JSON.stringify({ endpoint: s.endpoint, keys: s.keys }), Date.now()).run();
+    return json({ ok: true });
+  }
+  if ((m = p.match(/^\/api\/media\/(.+)$/))) {
+    if (M === "PUT") return putMedia(c, m[1]);
+    if (M === "GET" || M === "HEAD") return getMedia(c, m[1]);
+  }
+  throw bad("not_found", 404);
+}
+
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    try {
+      const me = await memberFromCookie(env, req);
+      return await route({ env, req, url, ctx, me });
+    } catch (e) {
+      if (e instanceof HttpError) return json({ error: e.code }, e.status);
+      console.error(e); return json({ error: "server_error" }, 500);
+    }
+  },
+  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) { ctx.waitUntil(tick(env)); },
+} satisfies ExportedHandler<Env>;

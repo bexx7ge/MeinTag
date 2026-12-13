@@ -1,59 +1,58 @@
-# MeinTag einrichten (ohne Google)
+# MeinTag einrichten (Cloudflare, ohne Google)
 
-Sie brauchen dafür etwa 15 Minuten, einmalig. Danach veröffentlicht GitHub jede Änderung von selbst.
+Einmalig etwa 15 Minuten. Danach veröffentlicht GitHub jede Änderung von selbst.
+MeinTag läuft komplett bei Cloudflare (Konto vorhanden? Dann gleich dasselbe nehmen). Eigene Projekte wie „tia." bleiben unberührt: MeinTag bekommt eine eigene Anwendung `meintag`, eine eigene Datenbank `meintag` und einen eigenen Speicher `meintag-media`.
 
-## 1. App bei GitHub veröffentlichen
+## 1. Cloudflare: Konto-ID notieren
 
-1. Im Repository auf **Settings → Pages** gehen.
-2. Bei **Source** „**GitHub Actions**“ wählen.
-3. Unter **Actions → Veröffentlichen → Run workflow** einmal starten.
+1. https://dash.cloudflare.com öffnen und anmelden.
+2. Links auf **Workers & Pages** klicken. Rechts steht die **Account ID** (32 Zeichen) – mit dem Kopier-Symbol kopieren und aufschreiben.
 
-Nach etwa einer Minute läuft MeinTag unter **https://bexx7ge.github.io/meintag/** – noch mit einer Beispiel-Familie.
+## 2. Cloudflare: Foto- und Video-Speicher einschalten (R2)
 
-## 2. Supabase-Konto und Projekt
+1. Links **R2 Object Storage** (oder „Storage & databases → R2") öffnen.
+2. Auf **Get started / R2 aktivieren** tippen und den Hinweisen folgen. Cloudflare verlangt dafür einmalig eine Zahlungsmethode.
+   **Kostenlos sind 10 GB Speicher im Monat.** Darunter kostet es nichts. Ohne diesen Schritt kann MeinTag keine Fotos und Videos aufbewahren.
 
-1. Auf **https://supabase.com** → **Start your project**. Anmelden mit **Continue with GitHub** (oder mit Ihrer App-E-Mail-Adresse). Ein Google-Konto ist nicht nötig.
-2. **New project**:
-   - Name: `meintag`
-   - **Database Password**: auf „Generate a password“ tippen und das Passwort **aufschreiben** (brauchen Sie in Schritt 3).
-   - Region: **Central EU (Frankfurt)**
-   - Plan: Free
-3. Warten, bis das Projekt fertig ist (1–2 Minuten).
-4. Die **Projekt-ID** finden: **Project Settings → General → Project ID** (20 kleine Buchstaben, z. B. `abcdefghijklmnopqrst`).
-5. Einen **Zugangsschlüssel** anlegen: oben rechts auf Ihr Profil → **Account preferences → Access Tokens** (oder direkt https://supabase.com/dashboard/account/tokens) → **Generate new token**, Name `github`. Den Schlüssel kopieren – er wird nur einmal angezeigt.
+## 3. Cloudflare: Zugangsschlüssel für GitHub
 
-## 3. Supabase mit GitHub verbinden
+1. https://dash.cloudflare.com/profile/api-tokens öffnen → **Create Token**.
+2. Bei der Vorlage **„Edit Cloudflare Workers"** auf **Use template** klicken.
+3. Bei **Account Resources** Ihr Konto wählen, bei **Zone Resources** „All zones" lassen.
+4. In der Liste der Berechtigungen prüfen, dass **D1 – Edit** und **Workers R2 Storage – Edit** dabei sind. Fehlt eine, mit **+ Add more** ergänzen.
+5. **Continue to summary → Create Token.** Den Schlüssel sofort kopieren, er wird nur einmal angezeigt.
 
-Im Repository: **Settings → Secrets and variables → Actions**.
+## 4. GitHub: Schlüssel eintragen
 
-- Reiter **Variables** → **New repository variable**
-  - Name: `SUPABASE_PROJECT_REF` – Wert: die Projekt-ID aus 2.4
-- Reiter **Secrets** → **New repository secret** (zweimal)
-  - Name: `SUPABASE_ACCESS_TOKEN` – Wert: der Zugangsschlüssel aus 2.5
-  - Name: `SUPABASE_DB_PASSWORD` – Wert: das Datenbank-Passwort aus 2.2
+Im Repository **Settings → Secrets and variables → Actions**:
 
-Dann **Actions → Veröffentlichen → Run workflow**. Der Lauf richtet alles ein:
-Datenbank und Rechte, Speicher für Fotos und Videos, Anmeldung mit E-Mail und Passwort (ohne Bestätigungs-Mail), die Schlüssel für Push-Nachrichten, die Funktionen und die Verbindung der App.
+- Reiter **Secrets → New repository secret** (zweimal):
+  - `CLOUDFLARE_API_TOKEN` = der Schlüssel aus Schritt 3
+  - `CLOUDFLARE_ACCOUNT_ID` = die Account ID aus Schritt 1
+- Reiter **Variables → New repository variable** (empfohlen):
+  - `ADMIN_EMAIL` = Ihre E-Mail-Adresse. Nur mit dieser Adresse kann das erste Konto angelegt werden, auch wenn jemand anderes die Adresse der App schon kennt.
 
-## 4. Ihr Konto als Ersteller
+## 5. Veröffentlichen
 
-1. **https://bexx7ge.github.io/meintag/** öffnen.
-2. Unten auf **„Ich habe MeinTag eingerichtet (erstes Konto)“** tippen, Name, E-Mail und Passwort eingeben.
-   **Das allererste Konto wird der Ersteller** – machen Sie das also gleich nach der Einrichtung.
-3. Unter **Einstellungen → Personen zu MeinTag einladen** einen Namen eintragen und **Einladung mit QR-Code erstellen**.
-   Den QR-Code zeigen, per WhatsApp schicken oder als Bild speichern. Jede Einladung gilt für eine Person und 30 Tage.
+**Actions → Veröffentlichen → Run workflow.** Nach 1–2 Minuten ist der Lauf grün. Oben auf der Seite des Laufs steht die Adresse, z. B. `https://meintag.<ihr-name>.workers.dev`. Sie finden sie auch in Cloudflare unter **Workers & Pages → meintag**.
 
-Wer die Einladung öffnet, legt ein Konto mit E-Mail und Passwort an und ist automatisch mit Ihnen verbunden.
-Untereinander verbinden sich Mitglieder mit ihrem Familien-Code (Einstellungen → Familie verbinden).
+## 6. Ihr Konto als Ersteller
+
+1. Die Adresse öffnen.
+2. Unten auf **„Ich habe MeinTag eingerichtet (erstes Konto)"** tippen, Name, E-Mail und Passwort eingeben.
+   **Das erste Konto wird der Ersteller** – machen Sie das gleich nach der Einrichtung.
+3. **Einstellungen → Personen zu MeinTag einladen:** Namen eintragen, **Einladung mit QR-Code erstellen**. QR-Code zeigen, per WhatsApp schicken oder als Bild speichern. Jede Einladung gilt für eine Person und 30 Tage.
+
+Wer die Einladung öffnet, legt ein Konto mit E-Mail und Passwort an und ist automatisch mit Ihnen verbunden. Untereinander verbinden sich Mitglieder mit ihrem Familien-Code (Einstellungen → Familie verbinden).
 
 ## Gut zu wissen
 
-- **Passwort vergessen:** Unter **Einstellungen → Mitglieder** geben Sie der Person ein neues Passwort. Sie kann es danach unter „Ihr Konto“ ändern. (E-Mails zum Zurücksetzen verschickt Supabase im kostenlosen Plan nur an Sie selbst.)
-- **iPhone:** Benachrichtigungen gehen erst, wenn MeinTag über Safari → Teilen → „Zum Home-Bildschirm“ hinzugefügt ist. Die Home-Bildschirm-App fragt einmal nach E-Mail und Passwort.
-- **Kostenloser Plan von Supabase:** 500 MB Datenbank, 1 GB Speicher für Fotos und Videos, Dateien bis 50 MB. Fotos werden verkleinert; Videos brauchen am meisten Platz. Wird es eng, kostet der Pro-Plan 25 $ im Monat.
-- **Pause nach einer Woche:** Ein kostenloses Projekt pausiert, wenn eine Woche lang niemand die App benutzt. Dann im Supabase-Dashboard auf „Restore project“ tippen.
-- **Eigene Adresse** (z. B. meintag.de): in GitHub unter Settings → Pages → Custom domain eintragen; danach „Veröffentlichen“ einmal neu starten.
+- **Passwort vergessen:** Unter **Einstellungen → Mitglieder** geben Sie der Person ein neues Passwort und sagen es ihr. Sie ändert es danach unter „Ihr Konto". (Es werden keine E-Mails verschickt, MeinTag braucht keinen Mail-Dienst.)
+- **iPhone:** Benachrichtigungen gehen erst, wenn MeinTag über Safari → Teilen → „Zum Home-Bildschirm" hinzugefügt ist.
+- **Kosten:** Cloudflare Workers (100.000 Aufrufe am Tag), Datenbank (5 GB) und Speicher (10 GB) sind im kostenlosen Rahmen. Das reicht für eine große Familie. Es gibt keine Pause bei Nichtbenutzung.
+- **Eigene Adresse** (z. B. meintag.de): in Cloudflare unter Workers & Pages → meintag → Settings → Domains & Routes.
+- **Datenschutz:** Fotos und Videos sind nur für verbundene Familie abrufbar; Passwörter werden schon auf dem Handy umgerechnet und nie im Klartext gespeichert.
 
 ## Wenn etwas nicht klappt
 
-Unter **Actions** den letzten Lauf von „Veröffentlichen“ öffnen; die rote Stelle zeigt den Fehler. Häufig: ein Secret falsch kopiert (Leerzeichen am Ende) oder Pages-Quelle nicht auf „GitHub Actions“ gestellt.
+Unter **Actions** den letzten Lauf von „Veröffentlichen" öffnen. Die rote Stelle zeigt den Fehler. Häufige Ursachen: R2 noch nicht aktiviert (Schritt 2), dem Schlüssel fehlt eine Berechtigung (Schritt 3) oder ein Secret wurde mit Leerzeichen kopiert.

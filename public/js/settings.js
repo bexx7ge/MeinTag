@@ -37,7 +37,7 @@ export async function renderSettings(root, {applyLook, swReg}) {
     <div class="up"><button type="button" class="btn2" data-invite>Einladung mit QR-Code erstellen</button></div>
     ${invites.length ? `<h3>Ihre Einladungen</h3><ul class="clist">${invites.map(i => `<li><span><b>${esc(i.name || 'Ohne Namen')}</b> · ${i.used ? `angenommen${i.usedName ? ' von ' + esc(i.usedName) : ''}` : (i.expires?.getTime?.() || 0) < Date.now() ? 'abgelaufen' : 'offen bis ' + fmtD(i.expires)}</span>${i.used ? '' : `<span><button type="button" class="btn2 gr" data-showinv="${esc(i.code)}" data-n="${esc(i.name || '')}">QR zeigen</button> <button type="button" class="btn2 gr" data-delinv="${esc(i.code)}">Löschen</button></span>`}</li>`).join('')}</ul>` : ''}</div>` : ''}
   ${admin && members.length > 1 ? `<div class="set"><h2>Mitglieder</h2><p>Hat jemand das Passwort vergessen? Geben Sie hier ein neues und sagen Sie es der Person.</p>
-    <ul class="clist">${members.filter(m => m.id !== social.uid).map(m => `<li><span><b>${esc(m.name || 'Ohne Namen')}</b><br><span class="soft">${esc(m.email)}</span></span><button type="button" class="btn2 gr" data-newpw="${esc(m.id)}" data-n="${esc(m.name || '')}">Neues Passwort</button></li>`).join('')}</ul></div>` : ''}
+    <ul class="clist">${members.filter(m => m.id !== social.uid).map(m => `<li><span><b>${esc(m.name || 'Ohne Namen')}</b><br><span class="soft">${esc(m.email)}</span></span><button type="button" class="btn2 gr" data-newpw="${esc(m.id)}" data-mail="${esc(m.email)}" data-n="${esc(m.name || '')}">Neues Passwort</button></li>`).join('')}</ul></div>` : ''}
   <div class="set"><h2>Benachrichtigungen</h2>${cloud ? `
     <p>${perm === 'granted' ? 'Benachrichtigungen sind erlaubt.' : 'Damit Sie sofort sehen, wenn jemand reagiert, braucht MeinTag Ihre Erlaubnis.'}</p>
     ${isIOS() && !standalone() ? '<p class="warn">Auf dem iPhone gehen Benachrichtigungen erst, wenn MeinTag zum Home-Bildschirm hinzugefügt ist (siehe unten).</p>' : ''}
@@ -71,7 +71,7 @@ export async function renderSettings(root, {applyLook, swReg}) {
     if (b.dataset.showinv) showInvite(b.dataset.showinv, b.dataset.n);
     if (b.dataset.delinv) { await social.deleteInvite(b.dataset.delinv); toast('Einladung gelöscht'); renderSettings(root, {applyLook, swReg}); }
     if (b.hasAttribute('data-pwchange')) pwDlg();
-    if (b.dataset.newpw) { if (!confirmed(b)) return; try { const pw = await social.resetMemberPassword(b.dataset.newpw);
+    if (b.dataset.newpw) { if (!confirmed(b)) return; try { const pw = await social.resetMemberPassword(b.dataset.newpw, b.dataset.mail);
       openDlg(`${dlgTop('Neues Passwort für ' + (b.dataset.n || 'Mitglied'))}<p>Sagen Sie der Person dieses Passwort. Sie kann es nach dem Anmelden unter „Ihr Konto“ ändern.</p><p class="center"><span class="code">${esc(pw)}</span></p><div class="up center"><button type="button" class="btn2" data-close>Fertig</button></div>`).onclick = e2 => { if (e2.target.closest('[data-close]')) closeDlg(); };
       } catch (err) { toast('Das hat nicht geklappt.'); } }
     if (b.hasAttribute('data-signout')) signOutDlg();

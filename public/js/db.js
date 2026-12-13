@@ -1,5 +1,5 @@
 /* Local storage in IndexedDB: day pages, media blobs (photos, videos) and settings.
-   Everything stays on the device; cloud.js copies it to Supabase when the family connection is on. */
+   Everything stays on the device; cloud.js copies it to the server when the family connection is on. */
 const DB = 'tagesseite', VER = 1;
 let dbp = null;
 function open() {
