@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MeinTag</title>
+<meta name="claude:search" content="MeinTag ist eine seniorenfreundliche Web-App, in der man jeden Tag eine bunte Seite aus Kacheln gestaltet: Fotos mit Collage, Kalenderspruch, Lied, Essen, Video mit Text und Musik. Familie und Freunde reagieren mit Herzen, Smileys, Kommentaren und kurzen Video-Antworten, Flammen-Serien belohnen tägliche Aktivität. Alle Seiten landen in einem Kalender mit Tages-, Wochen-, Monats- und Jahresansicht, aus dem sich Zusammenfassungen als PDF oder Bild erstellen lassen.">
+<meta name="theme-color" content="#111111">
+<meta name="description" content="Jeden Tag eine schöne Seite – für die Familie, mit Kalender und Erinnerungen.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MeinTag">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Shrikhand&family=Bungee&family=Oswald:wght@600&family=Lobster&family=Bree+Serif&family=Pacifico&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app" id="app" data-look="klassik">
+  <div class="bar">
+    <h1 class="brand">MeinTag</h1>
+    <button class="b hi" id="bLook" type="button" title="Nächstes Design"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.2-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10Z"/><circle cx="7.5" cy="11" r="1.3"/><circle cx="10.5" cy="7" r="1.3"/><circle cx="15.5" cy="7.5" r="1.3"/></svg>Design wechseln</button>
+    <span class="grow"></span>
+    <button class="b" id="bSize" type="button" title="Schrift größer oder kleiner">Schrift: <span id="sizeL">Groß</span></button>
+    <button class="b hi" id="bShare" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Als Bild teilen</button>
+  </div>
+  <main class="wrap">
+    <section class="view" id="vHeute" aria-label="Meine Seite">
+      <div class="days">
+        <button class="b" id="bPrev" type="button">◀ Gestern</button>
+        <button class="b" id="bToday" type="button">Heute</button>
+        <button class="b" id="bNext" type="button">Morgen ▶</button>
+      </div>
+      <div class="page" id="page">
+        <div class="hd"><div class="in"><h1 id="who">Mein Tag</h1><span class="dt" id="dt"></span></div></div>
+        <div class="grid" id="grid"></div>
+      </div>
+      <button class="addb" id="bAdd" type="button">+ Weitere Kachel hinzufügen</button>
+      <div class="acts" id="ownRx" aria-label="Reaktionen auf Ihre Seite"></div>
+    </section>
+    <section class="view" id="vFam" aria-label="Familie"></section>
+    <section class="view" id="vCal" aria-label="Kalender"></section>
+    <section class="view" id="vSet" aria-label="Einstellungen"></section>
+  </main>
+  <nav class="nav" aria-label="Bereiche">
+    <button type="button" data-go="heute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>Meine Seite</button>
+    <button type="button" data-go="familie"><span class="flame" id="navFlame"></span>Familie</button>
+    <button type="button" data-go="kalender"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Kalender</button>
+    <button type="button" data-go="einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Einstellungen</button>
+  </nav>
+</div>
+<div class="ov" id="ov"><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script src="vendor/html2canvas.min.js" defer></script>
+<script src="vendor/jspdf.umd.min.js" defer></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

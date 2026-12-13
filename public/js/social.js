@@ -1,0 +1,100 @@
+/* Family: pages of contacts, likes, smileys, comments, video replies and flames.
+   `social` is either the demo (sample family, stored on this device) or the Firebase connection (cloud.js). */
+import {$, $$, esc, toast, todayK, shiftK, fmtLong, FLAME, openDlg, closeDlg, dlgTop} from './util.js';
+import {ico} from './content.js';
+import {ctxFor, tileHTML} from './tiles.js';
+import * as db from './db.js';
+import {recordVideo} from './media.js';
+
+export const EMOJI = ['❤️','😀','😂','😍','👏','🙏','😮','😢','🎉','🌸'];
+export const QUICK = ['Wunderschön!','Lecker!','Liebe Grüße zurück!','Das Lied mag ich auch!','Hab dich lieb!','Gute Besserung!'];
+export const MILES = [[3,'3 Tage'],[7,'1 Woche'],[30,'1 Monat'],[100,'100 Tage'],[365,'1 Jahr']];
+export const VMAX = 23;
+
+/** Flame state from {n, last}: ok (fed today), warn (fed yesterday, still burning), off. */
+export const fstate = o => { const t = todayK(); if (!o) return {n:0, s:'off'}; if (o.last===t) return {n:o.n, s:'ok'}; if (o.last===shiftK(t,-1)) return {n:o.n, s:'warn'}; return {n:0, s:'off'}; };
+export const bump = o => { const t = todayK(); if (o.last===t) return false; o.n = o.last===shiftK(t,-1) ? o.n+1 : 1; o.last = t; return true; };
+
+/* ---------- Demo family (works without any server) ---------- */
+const FRIENDS = [
+  {id:'erika', name:'Erika', rel:'Schwester', look:'blumen', types:['status','foto','kochen','spruch'], n:11, off:-1},
+  {id:'lukas', name:'Lukas', rel:'Enkel', look:'achtziger', types:['meme','lied','status','wetter'], n:27, off:-1},
+  {id:'sabine', name:'Sabine', rel:'Tochter', look:'maritim', types:['gruss','foto','raetsel','termin'], n:4, off:0},
+  {id:'heinz', name:'Heinz', rel:'Nachbar', look:'industrial', types:['garten','wetter','lied','frueher'], n:6, off:-4}
+];
+export function demoSocial(getName) {
+  let st = null;
+  const load = async () => { if (st) return st; st = (await db.get('kv', 'demo')) || null;
+    if (!st) { const t = todayK(); st = {me:{n:15, last:shiftK(t,-1)}, f:{}, r:{}};
+      FRIENDS.forEach(f => { st.f[f.id] = {n:f.n, last:shiftK(t, f.off)}; }); }
+    return st; };
+  const keep = () => db.put('kv', 'demo', st);
+  const rx = id => (st.r[id] = st.r[id] || {my:null, comments:[], videos:[]});
+  const sample = (pageId) => { const [owner, day] = pageId.split('_'); const out = {likes:[], emojis:{}, comments:[], videos:[]};
+    if (owner === 'me' && day === todayK()) { out.emojis['❤️'] = ['Erika','Lukas']; out.emojis['😍'] = ['Erika']; out.comments.push({name:'Sabine', text:'Lecker, da komme ich vorbei!'}); }
+    if (owner === 'erika') out.comments.push({name:'Heinz', text:'Schöne Blumen!'});
+    if (owner === 'sabine') { out.emojis['❤️'] = ['Lukas']; out.comments.push({name:'Lukas', text:'Bin dabei!'}); }
+    return out; };
+  const touch = async fid => { await load(); const a = bump(st.f[fid]), b = bump(st.me); await keep();
+    if (b) toast(`Ihre Flamme brennt: ${st.me.n} ${st.me.n===1?'Tag':'Tage'} in Folge!`); else if (a) toast(`Flamme mit ${FRIENDS.find(f => f.id===fid).name}: ${st.f[fid].n}`); };
+  return {
+    mode:'demo',
+    myPageId: day => `me_${day}`,
+    async streak() { await load(); return fstate(st.me); },
+    async feed(day) { await load();
+      return FRIENDS.map((f, fi) => ({pageId:`${f.id}_${day}`, ownerId:f.id, name:f.name, rel:f.rel, look:f.look, day, media:{},
+        slots: f.types.map(type => ({type, data:{}})), seedShift:(fi+1)*17, flame: fstate(st.f[f.id])})); },
+    async reactions(pageId) { await load(); const base = sample(pageId), mine = rx(pageId), me = getName() || 'Sie';
+      if (mine.my) (base.emojis[mine.my] = base.emojis[mine.my] || []).push(me);
+      mine.comments.forEach(c => base.comments.push({name:me, text:c.text, mine:true}));
+      for (const v of mine.videos) base.videos.push({name:me, url: await db.mediaUrl(v.vid), thumb: await db.mediaUrl(v.thumb), dur:v.dur, mine:true});
+      base.my = mine.my; return base; },
+    async react(pageId, emoji) { await load(); const r = rx(pageId); r.my = r.my === emoji ? null : emoji; await keep(); if (r.my) await touch(pageId.split('_')[0]); },
+    async comment(pageId, text) { await load(); rx(pageId).comments.push({text, at:Date.now()}); await keep(); await touch(pageId.split('_')[0]); },
+    async videoReply(pageId, v) { await load(); rx(pageId).videos.push({vid: await db.putMedia(v.blob), thumb: v.thumb ? await db.putMedia(v.thumb) : null, dur:v.dur, at:Date.now()}); await keep(); await touch(pageId.split('_')[0]); },
+    canReact: pageId => !pageId.startsWith('me_')
+  };
+}
+
+export let social = null;
+export const setSocial = s => { social = s; };
+
+/* ---------- Reaction box (under a page) ---------- */
+export async function reactBox(pageId, el, {own = false} = {}) {
+  const r = await social.reactions(pageId); const can = social.canReact(pageId);
+  const counts = EMOJI.map(e => [e, (r.emojis[e]||[]).length]).filter(x => x[1]);
+  el.innerHTML = `
+    ${counts.length ? `<div class="r sum">${counts.map(([e,n]) => `<span class="pill" title="${esc((r.emojis[e]||[]).join(', '))}">${e} ${n}</span>`).join('')}<span class="soft">${esc(Object.values(r.emojis).flat().filter((x,i,a) => a.indexOf(x)===i).slice(0,4).join(', '))}</span></div>` : (own ? '<p class="soft">Noch keine Reaktionen auf diese Seite.</p>' : '')}
+    ${can ? `<div class="r emo" role="group" aria-label="Reagieren">${EMOJI.map(e => `<button type="button" class="emob ${r.my===e?'on':''}" data-emo="${e}" aria-label="Mit ${e} reagieren">${e}</button>`).join('')}</div>` : ''}
+    ${r.videos.length ? `<div class="vids">${r.videos.map((v,i) => `<button type="button" class="vrep" data-play="${i}"><span class="vth" style="${v.thumb?`background-image:url('${esc(v.thumb)}')`:''}"><span class="vbadge">▶ Video</span></span><span><b>${esc(v.name)}</b><br>${Math.round(v.dur||0)} Sekunden</span></button>`).join('')}</div>` : ''}
+    ${r.comments.length ? `<ul class="cms">${r.comments.map(c => `<li><b>${esc(c.name)}:</b> ${esc(c.text)}</li>`).join('')}</ul>` : ''}
+    ${can || own ? `<div class="r">${QUICK.map(q => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+    <form class="cm"><input type="text" aria-label="Kommentar schreiben" placeholder="Kommentar schreiben …" maxlength="300"><button type="submit">Senden</button></form>
+    <button type="button" class="vbtn" data-vrec>${ico('film')} Mit Video antworten (bis ${VMAX} Sek.)</button>` : ''}`;
+  el.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.emo) { await social.react(pageId, b.dataset.emo); return reactBox(pageId, el, {own}); }
+    if (b.dataset.q) { await social.comment(pageId, b.dataset.q); return reactBox(pageId, el, {own}); }
+    if (b.dataset.play != null) { const v = r.videos[+b.dataset.play]; openDlg(`${dlgTop('Video von ' + v.name)}<video class="full" src="${esc(v.url)}" controls autoplay playsinline></video>`); return; }
+    if (b.hasAttribute('data-vrec')) { const v = await recordVideo(VMAX); if (v) { toast('Video wird gesendet …'); await social.videoReply(pageId, v); toast('Video-Antwort gesendet'); reactBox(pageId, el, {own}); } }
+  };
+  el.onsubmit = async e => { e.preventDefault(); const inp = $('input', e.target), x = inp.value.trim(); if (!x) return; await social.comment(pageId, x.slice(0,300)); reactBox(pageId, el, {own}); };
+}
+
+/* ---------- Family view ---------- */
+export async function renderFamily(root, day) {
+  const me = await social.streak();
+  const msg = me.s==='ok' ? 'Prima! Ihre Flamme hat heute schon Nahrung bekommen.' : me.s==='warn' ? 'Heute noch eine Seite liken, kommentieren oder mit Smiley versehen – sonst geht Ihre Flamme aus.' : 'Reagieren Sie heute auf eine Seite, dann entzünden Sie eine neue Flamme.';
+  const feed = await social.feed(day);
+  root.innerHTML = `<div class="streak"><div class="bigf ${me.s==='off'?'flame off':''}">${FLAME}</div><div class="grow"><div class="num">${me.n} ${me.n===1?'Tag':'Tage'}</div><div class="mid">Ihre Flammen-Serie</div><div>${msg}</div></div><div class="ms">${MILES.map(([n,l]) => `<span class="${me.n>=n?'got':''}">${l}</span>`).join('')}</div></div>
+    <div class="days"><button type="button" class="b" data-fd="-1">◀ Vortag</button><b class="dlabel">${esc(fmtLong(day))}</b><button type="button" class="b" data-fd="1" ${day>=todayK()?'disabled':''}>Folgetag ▶</button></div>
+    ${feed.length ? '' : `<div class="empty"><p class="big">Noch niemand verbunden.</p><p>Unter <b>Einstellungen → Familie verbinden</b> finden Sie Ihren Einladungscode. Geben Sie ihn Ihrer Familie, oder tragen Sie deren Code ein.</p></div>`}
+    ${feed.map((p, i) => `<section class="fr" data-look="${esc(p.look||'klassik')}" data-i="${i}"><div class="hd"><div class="in"><h2>${esc(p.name)}</h2><span class="dt">${esc(p.rel||'')}${p.flame?` <span class="flame ${p.flame.s==='off'?'off':''}" title="Flamme">${FLAME}${p.flame.n}</span>`:''}</span></div></div>
+      ${p.slots ? `<div class="grid">${p.slots.map((s, j) => tileHTML(s, j, ctxFor(day, id => p.media[id] || '', {live:true}), false)).join('')}</div>` : `<p class="empty">${esc(p.name)} hat für diesen Tag noch keine Seite.</p>`}
+      ${p.slots && p.flame?.s==='warn' ? `<div class="warn">Die Flamme mit ${esc(p.name)} geht heute aus, wenn Sie nicht reagieren.</div>` : ''}
+      ${p.slots ? `<div class="acts" data-rx="${esc(p.pageId)}"></div>` : ''}</section>`).join('')}
+    ${social.mode==='demo' ? '<p class="note">Beispiel-Familie: So sieht es aus, sobald Ihre Familie verbunden ist (Einstellungen → Familie verbinden).</p>' : ''}`;
+  // seed shift so sample pages differ from each other
+  feed.forEach((p, i) => { if (p.seedShift && p.slots) { const c = ctxFor(day, id => p.media[id] || '', {live:true}); c.seed += p.seedShift; $(`.fr[data-i="${i}"] .grid`, root).innerHTML = p.slots.map((s, j) => tileHTML(s, j, c, false)).join(''); } });
+  $$('[data-rx]', root).forEach(el => reactBox(el.dataset.rx, el));
+  root.onclick = e => { const b = e.target.closest('[data-fd]'); if (b) renderFamily(root, shiftK(day, +b.dataset.fd)); };
+}

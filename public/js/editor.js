@@ -1,0 +1,130 @@
+/* Editing a tile, adding tiles, the photo collage and the video caption studio. */
+import {$, $$, esc, toast, openDlg, closeDlg, dlgTop, saveFile, canvasBlob} from './util.js';
+import {ico, SPRUECHE} from './content.js';
+import {T, resolve, ctxFor, LAYOUTS, FRAMES, rects} from './tiles.js';
+import * as db from './db.js';
+import {shrink, collageCanvas, videoThumb, drawOverlay, burn, playMelody, TEXTS, STICK, MEL} from './media.js';
+import {M, W} from './content.js';
+
+const typeGrid = sel => `<div class="ch">${Object.entries(T).map(([k,t]) => `<button type="button" data-type="${k}" class="${k===sel?'sel':''}">${ico(t.i)}${esc(t.n)}</button>`).join('')}</div>`;
+
+/** Opens the editor for tile i of a day. `save` stores the day and re-renders. */
+export async function editTile(day, rec, i, save) {
+  const s = rec.slots[i], t = T[s.type]; s.data = s.data || {};
+  await db.preload(s.data);
+  const c = ctxFor(day, db.cachedUrl), v = resolve(s, c, i);
+  const fields = t.f.map(f => {
+    if (f.t==='choice') return `<h3>${esc(f.l)}</h3><div class="ch" data-k="${f.k}">${f.opts.map((o,oi) => `<button type="button" data-v="${oi}" class="${oi===v[f.k]?'sel':''}">${esc(o)}</button>`).join('')}</div>`;
+    if (f.t==='quote') { const today = f.def(c);
+      return `<h3>${esc(f.l)}</h3><p class="quote big2">„${esc(s.data.own || f.opts[v[f.k]])}“</p>
+        <div class="up"><button type="button" class="btn2" data-rand>Zufälligen Spruch nehmen</button>${(s.data.pick!=null||s.data.own)?'<button type="button" class="btn2 gr" data-today>Spruch des Tages zurück</button>':''}</div>
+        <h3>Oder aus der Liste wählen (${f.opts.length} Sprüche)</h3><div class="ch list" data-k="${f.k}">${f.opts.map((o,oi) => `<button type="button" data-v="${oi}" class="${oi===v[f.k]&&!s.data.own?'sel':''}">${oi===today?'<b>Heute: </b>':''}${esc(o)}</button>`).join('')}</div>`; }
+    if (f.t==='text') return `<h3><label for="f_${f.k}">${esc(f.l)}</label></h3><input type="text" id="f_${f.k}" data-k="${f.k}" value="${esc(s.data[f.k]||'')}" placeholder="${esc(f.def ? f.def(c) : 'Hier schreiben …')}" maxlength="140">`;
+    if (f.t==='photo') return `<h3>${esc(f.l)}</h3><div class="up"><label>${ico('camera')}Foto wählen<input type="file" accept="image/*" data-photo="${f.k}"></label>${s.data[f.k]?`<button type="button" class="btn2 gr" data-clear="${f.k}">Foto entfernen</button>`:''}</div>`;
+    if (f.t==='video') return `<h3>${esc(f.l)}</h3><div class="up"><label>${ico('film')}${s.data.vid?'Anderes Video wählen':'Video wählen'}<input type="file" accept="video/*" data-video></label>${s.data.vid?`<button type="button" class="btn2" data-studio>Beschriften: Text, Symbole, Musik</button><button type="button" class="btn2 gr" data-vsave>Video speichern</button><button type="button" class="btn2 gr" data-clear="vid">Video entfernen</button>`:''}</div>`;
+    if (f.t==='photos') { const imgs = v.imgs, n = imgs.length;
+      return `<h3>${esc(f.l)}</h3><div class="thumbs">${imgs.map((id,j) => `<figure><div class="im" style="background-image:url('${esc(db.cachedUrl(id))}')"></div>${j?`<button type="button" data-front="${j}">Nach vorn</button>`:''}<button type="button" data-del="${j}">Entfernen</button></figure>`).join('')}</div>
+      <div class="up">${n<5?`<label>${ico('camera')}${n?'Weitere Fotos':'Fotos'} wählen (noch ${5-n})<input type="file" accept="image/*" multiple data-photos></label>`:'<b>5 Fotos – mehr passen nicht hinein.</b>'}</div>
+      ${n>1?`<h3>Collage-Form</h3><div class="lay">${LAYOUTS[n].map((L,li) => `<button type="button" data-lay="${li}" class="${li===v.lay?'sel':''}" aria-label="Form ${li+1}"><div class="mini">${rects(L,true).map(r => `<i style="left:${r.l}%;top:${r.t}%;width:${r.w}%;height:${r.h}%"></i>`).join('')}</div></button>`).join('')}</div>
+      <h3>Rahmen</h3><div class="ch" data-k="frame">${FRAMES.map((fr,fi) => `<button type="button" data-v="${fi}" class="${fi===v.frame?'sel':''}">${fr[0]}</button>`).join('')}</div>
+      <div class="up"><button type="button" class="btn2 gr" data-colsave>Collage als Bild speichern</button></div>`:''}`; }
+    return '';
+  }).join('');
+  const dlg = openDlg(`${dlgTop(t.n, 'Änderungen werden sofort übernommen.')}${fields}
+    <h3>Andere Kachel an diese Stelle setzen</h3>${typeGrid(s.type)}
+    <div class="foot"><button type="button" class="btn2 gr" data-reset>Auf Vorschlag zurücksetzen</button>${i>=10?'<button type="button" class="btn2 rd" data-remove>Kachel entfernen</button>':''}<button type="button" class="btn2" data-close>Fertig</button></div>`);
+  const again = async () => { await save(); editTile(day, rec, i, save); };
+  dlg.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-close')) return closeDlg();
+    const grp = b.closest('[data-k]');
+    if (grp && b.dataset.v != null) { s.data[grp.dataset.k] = +b.dataset.v; if (grp.classList.contains('list')) { delete s.data.own; return again(); } $$('button', grp).forEach(x => x.classList.toggle('sel', x===b)); return save(); }
+    if (b.hasAttribute('data-rand')) { const f = t.f.find(x => x.t==='quote'); let r; do { r = Math.floor(Math.random()*f.opts.length); } while (r === v.pick && f.opts.length > 1); s.data.pick = r; delete s.data.own; toast('Neuer Spruch'); return again(); }
+    if (b.hasAttribute('data-today')) { delete s.data.pick; delete s.data.own; return again(); }
+    if (b.dataset.type) { if (b.dataset.type !== s.type) { s.type = b.dataset.type; s.data = {}; return again(); } return; }
+    if (b.dataset.clear) { delete s.data[b.dataset.clear]; if (b.dataset.clear==='vid') { delete s.data.thumb; delete s.data.orig; delete s.data.ovset; } return again(); }
+    if (b.dataset.del != null || b.dataset.front != null) { const imgs = v.imgs.slice(); if (b.dataset.del != null) imgs.splice(+b.dataset.del, 1); else imgs.unshift(imgs.splice(+b.dataset.front, 1)[0]); s.data.imgs = imgs; return again(); }
+    if (b.dataset.lay != null) { s.data.lay = +b.dataset.lay; $$('[data-lay]', dlg).forEach(x => x.classList.toggle('sel', x===b)); return save(); }
+    if (b.hasAttribute('data-colsave')) { const r = resolve(s, c, i); const acc = getComputedStyle($('#app')).getPropertyValue('--acc').trim();
+      const cv = await collageCanvas(r.imgs.map(db.cachedUrl), r.lay, r.frame, acc); return saveFile(await canvasBlob(cv), `collage-${day}.jpg`); }
+    if (b.hasAttribute('data-studio')) return studio(day, rec, i, save);
+    if (b.hasAttribute('data-vsave')) { const bl = await db.getMedia(s.data.vid); return saveFile(bl, `video-${day}.${/mp4/.test(bl?.type||'')?'mp4':'webm'}`); }
+    if (b.hasAttribute('data-reset')) { s.data = {}; toast('Vorschlag wiederhergestellt'); return again(); }
+    if (b.hasAttribute('data-remove')) { rec.slots.splice(i, 1); await save(); closeDlg(); toast('Kachel entfernt'); }
+  };
+  dlg.oninput = e => { const k = e.target.dataset.k; if (k && e.target.type==='text') { s.data[k] = e.target.value; clearTimeout(dlg._t); dlg._t = setTimeout(save, 400); } };
+  dlg.onchange = async e => {
+    const inp = e.target, files = [...(inp.files||[])]; if (!files.length) return;
+    try {
+      if (inp.dataset.photo) { s.data[inp.dataset.photo] = await db.putMedia(await shrink(files[0])); toast('Foto eingefügt'); }
+      else if (inp.hasAttribute('data-photos')) { const have = resolve(s, c, i).imgs.slice(), take = files.slice(0, 5-have.length);
+        if (files.length > take.length) toast('Es passen höchstens 5 Fotos hinein.');
+        for (const f of take) have.push(await db.putMedia(await shrink(f))); s.data.imgs = have; }
+      else if (inp.hasAttribute('data-video')) {
+        if (files[0].size > 200e6) { toast('Das Video ist sehr groß. Bitte ein kürzeres wählen.'); return; }
+        toast('Video wird eingefügt …');
+        const id = await db.putMedia(files[0]); const url = await db.mediaUrl(id);
+        s.data.vid = id; s.data.orig = id; delete s.data.ovset;
+        try { const m = await videoThumb(url); s.data.thumb = await db.putMedia(m.blob); s.data.ar = m.ar; } catch (err) {}
+        toast('Video eingefügt');
+      }
+    } catch (err) { toast('Die Datei ließ sich nicht öffnen.'); return; }
+    again();
+  };
+}
+
+export function addTile(rec, save) {
+  const dlg = openDlg(`${dlgTop('Welche Kachel soll dazukommen?', 'Die ersten 10 Kacheln sind immer da. Zusätzliche Kacheln können Sie wieder entfernen.')}${typeGrid('')}`);
+  dlg.onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-close')) return closeDlg();
+    if (b.dataset.type) { rec.slots.push({type:b.dataset.type, data:{}}); await save(); closeDlg(); toast(T[b.dataset.type].n + ' hinzugefügt'); $('#grid')?.lastElementChild?.scrollIntoView({behavior:'smooth', block:'center'}); } };
+}
+
+/* ---------- Video caption studio ---------- */
+async function studio(day, rec, i, save) {
+  const s = rec.slots[i], src = await db.mediaUrl(s.data.orig || s.data.vid);
+  const st = Object.assign({text:0, own:'', pos:'unten', date:true, stickers:['heart'], music:0, keep:true}, s.data.ovset || {});
+  let ac = null, stopPrev = null;
+  const stopPreview = () => { stopPrev?.(); stopPrev = null; ac?.close().catch(() => {}); ac = null; const pb = $('[data-prev]'); if (pb) pb.textContent = '▶ Probehören'; };
+  let ro = null;
+  const dlg = openDlg(`${dlgTop('Video beschriften', 'Text, Symbole und Musik antippen – die Vorschau zeigt es sofort.')}
+   <div class="stage" style="aspect-ratio:${+s.data.ar||4/3}"><video id="sv" src="${esc(src)}" playsinline controls muted loop></video><canvas id="sc"></canvas></div>
+   <h3>Text</h3><div class="ch" data-g="text">${TEXTS.map((t,ti) => `<button type="button" data-v="${ti}">${esc(t)}</button>`).join('')}<button type="button" data-v="-1">Kein Text</button></div>
+   <h3><label for="f_vown">Oder eigener Text</label></h3><input type="text" id="f_vown" value="${esc(st.own)}" placeholder="z. B. Grüße vom Ostseestrand" maxlength="80">
+   <h3>Wo soll der Text stehen?</h3><div class="ch" data-g="pos"><button type="button" data-v="oben">Oben</button><button type="button" data-v="unten">Unten</button></div>
+   <h3>Datum einblenden?</h3><div class="ch" data-g="date"><button type="button" data-v="1">Ja</button><button type="button" data-v="0">Nein</button></div>
+   <h3>Symbole (bis zu 3)</h3><div class="ch st" data-g="stickers">${STICK.map(k => `<button type="button" data-v="${k}" aria-label="Symbol">${M[k]||W[k]}</button>`).join('')}</div>
+   <h3>Musik (gemeinfreie Melodien)</h3><div class="ch" data-g="music">${MEL.map((m,mi) => `<button type="button" data-v="${mi}">${esc(m[0])}</button>`).join('')}</div>
+   <div class="up"><button type="button" class="btn2 gr" data-prev>▶ Probehören</button></div>
+   <h3>Originalton vom Video</h3><div class="ch" data-g="keep"><button type="button" data-v="1">Behalten</button><button type="button" data-v="0">Stumm</button></div>
+   <div id="vbusy" class="hide"><p class="busy">Video wird erstellt … bitte warten.</p><div class="prog"><i id="vbar"></i></div></div>
+   <div class="foot"><button type="button" class="btn2 gr" data-close>Abbrechen</button><button type="button" class="btn2" data-make>Fertig – Video erstellen</button></div>`,
+   () => { stopPreview(); ro?.disconnect(); });
+  const sv = $('#sv'), sc = $('#sc');
+  const mark = () => $$('[data-g]', dlg).forEach(gr => { const k = gr.dataset.g; $$('button', gr).forEach(b => { const v = b.dataset.v; let on;
+    if (k==='stickers') on = st.stickers.includes(v); else if (k==='date'||k==='keep') on = (v==='1')===!!st[k]; else if (k==='pos') on = v===st.pos; else on = +v===+st[k];
+    b.classList.toggle('sel', on); }); });
+  const redraw = () => { if (!sc.isConnected) return; const r = sc.getBoundingClientRect(); sc.width = Math.round(r.width*devicePixelRatio)||600; sc.height = Math.round(r.height*devicePixelRatio)||450; drawOverlay(sc, st, day); mark(); };
+  sv.onloadedmetadata = () => { if (!s.data.ar && sv.videoHeight) { s.data.ar = sv.videoWidth/sv.videoHeight; sv.parentNode.style.aspectRatio = s.data.ar; } redraw(); };
+  ro = new ResizeObserver(redraw); ro.observe(sc); redraw();
+  dlg.oninput = e => { if (e.target.id==='f_vown') { st.own = e.target.value; redraw(); } };
+  dlg.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-close')) return closeDlg();
+    const gr = b.closest('[data-g]');
+    if (gr) { const k = gr.dataset.g, v = b.dataset.v;
+      if (k==='stickers') st.stickers = st.stickers.includes(v) ? st.stickers.filter(x => x!==v) : st.stickers.concat(v).slice(-3);
+      else if (k==='date'||k==='keep') st[k] = v==='1'; else if (k==='pos') st.pos = v;
+      else { st[k] = +v; if (k==='text') { st.own = ''; $('#f_vown').value = ''; } if (k==='music') stopPreview(); }
+      return redraw(); }
+    if (b.hasAttribute('data-prev')) { if (ac) return stopPreview(); if (!st.music) return toast('Bitte zuerst eine Melodie wählen.');
+      try { ac = new (window.AudioContext||window.webkitAudioContext)(); stopPrev = playMelody(ac, ac.destination, st.music, ac.currentTime+.05, 15); b.textContent = '■ Stopp'; } catch (err) { toast('Ton lässt sich hier nicht abspielen.'); } return; }
+    if (b.hasAttribute('data-make')) {
+      stopPreview(); b.disabled = true; let mac = null; try { mac = new (window.AudioContext||window.webkitAudioContext)(); } catch (err) {}
+      $('#vbusy').classList.remove('hide'); s.data.ovset = st;
+      try { const m = await videoThumb(src, st, day); s.data.thumb = await db.putMedia(m.blob); } catch (err) {}
+      try { const blob = await burn(src, st, mac, day, p => { const bar = $('#vbar'); if (bar) bar.style.width = Math.round(p*100) + '%'; });
+        s.data.vid = await db.putMedia(blob); await save(); closeDlg(); toast('Fertig! Das Video ist beschriftet.'); }
+      catch (err) { await save(); closeDlg(); toast('Dieser Browser kann das Video nicht neu erstellen. Bitte Chrome oder Safari in aktueller Version nutzen.'); }
+    }
+  };
+}

@@ -1,0 +1,44 @@
+# Veröffentlicht MeinTag bei jedem Push auf "main" zu Firebase (Hosting, Regeln, Functions).
+# Einmalig nötig (siehe docs/EINRICHTUNG.md):
+#   Repository-Variable  FIREBASE_PROJECT_ID       z. B. meintag-familie
+#   Repository-Secret    FIREBASE_SERVICE_ACCOUNT  Inhalt der JSON-Datei des Dienstkontos
+# Solange die Variable fehlt, wird nur geprüft und nichts veröffentlicht.
+name: Veröffentlichen
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: JavaScript der App prüfen
+        run: for f in public/js/*.js public/sw.js public/config.js; do node --check "$f"; done
+      - name: Cloud Functions bauen
+        run: npm ci && npm run build
+        working-directory: functions
+
+  deploy:
+    needs: check
+    if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: functions
+      - name: Zugang zu Firebase
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          echo "APP_URL=https://${{ vars.FIREBASE_PROJECT_ID }}.web.app/" > functions/.env
+      - name: Veröffentlichen
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@latest deploy --project "${{ vars.FIREBASE_PROJECT_ID }}" --only hosting,firestore,storage,functions --non-interactive --force
