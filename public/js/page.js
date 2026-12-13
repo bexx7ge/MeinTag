@@ -80,7 +80,7 @@ export function initPage() {
   $('#bPrev').addEventListener('click', () => { cur = shiftK(cur, -1); renderPage(); });
   $('#bNext').addEventListener('click', () => { cur = shiftK(cur, 1); renderPage(); });
   $('#bToday').addEventListener('click', () => { cur = todayK(); renderPage(); });
-  $('#bShare').addEventListener('click', exportImage);
+  $('#bShare').addEventListener('click', () => exportImage());
 }
 /** Long press on a tile, then drag it to another place (touch and mouse). */
 function enableDrag(grid) {
@@ -121,29 +121,57 @@ function removeTile(i) {
 }
 export async function setLook(look) { S.look = look; if (rec) { rec.look = look; await saveDay(cur, rec); } await renderPage(); }
 
-/* ---------- Page as image (for the WhatsApp status) ---------- */
-export async function pageCanvas(day, record, look) {
-  const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;';
+/* ---------- Page as image: always one DIN A4 sheet (portrait) ---------- */
+const A4H = 297 / 210, A4W_PX = 1240;   // 150 dpi
+const blobToUrl = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ok(''); r.readAsDataURL(b); });
+/** Photos as data addresses: the image maker on iPhones does not handle blob: addresses reliably. */
+async function inlineImages(slots) {
+  const ids = new Set(); const walk = v => { if (typeof v === 'string' && /^m[0-9a-z]{8,}$/.test(v)) ids.add(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); }; walk(slots);
+  const map = {}; await Promise.all([...ids].map(async id => { try { const b = await db.getMedia(id); if (b && /^image\//.test(b.type || '')) map[id] = await blobToUrl(b); } catch (e) {} })); return map;
+}
+const withTimeout = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+export async function pageCanvas(day, record, look, {photos = true} = {}) {
+  if (!window.html2canvas) throw new Error('html2canvas fehlt');
+  const map = photos ? await inlineImages(record.slots) : {};
+  const host = document.createElement('div'); host.style.cssText = 'position:absolute;left:-30000px;top:0;pointer-events:none;';
   const wrap = document.createElement('div'); wrap.className = 'app'; wrap.dataset.look = look; wrap.style.minHeight = '0';
-  await db.preload(record.slots);
-  const c = ctxFor(day, db.cachedUrl, {live:false});
+  const c = ctxFor(day, id => map[id] || '', {live:false});
   wrap.innerHTML = `<div class="page ex"><div class="hd"><div class="in"><h1>${esc(S.name ? S.name + 's Tag' : 'Mein Tag')}</h1><span class="dt">${esc(fmtLong(day))}</span></div></div><div class="grid">${record.slots.map((s, i) => tileHTML(s, i, c, false)).join('')}</div></div>`;
   host.appendChild(wrap); document.body.appendChild(host);
-  try { await document.fonts?.ready; const el = wrap.firstElementChild;
-    return await window.html2canvas(el, {scale:1.2, backgroundColor:getComputedStyle(wrap).backgroundColor, logging:false, useCORS:true}); }
+  try { await withTimeout(document.fonts?.ready ?? Promise.resolve(), 5000).catch(() => {});
+    const el = wrap.firstElementChild, grid = el.querySelector('.grid');
+    // The smallest width at which everything fits on one sheet gives the largest tiles and text.
+    const tiles = [...grid.querySelectorAll('.tile')]; el.querySelector('.hd').style.flex = 'none';
+    // Equal row heights: measure the tallest tile, then the sheet height with all rows that tall.
+    const fit = (L, cols) => { el.style.cssText = `width:${L}px;height:auto;display:block;position:relative`; grid.style.cssText = `grid-template-columns:repeat(${cols},minmax(0,1fr));gap:14px;grid-auto-rows:auto`;
+      const mh = Math.max(0, ...tiles.map(t => t.offsetHeight)); grid.style.gridAutoRows = mh + 'px'; return el.offsetHeight <= L * A4H; };
+    let L = 0, cols = 1;
+    for (const [cs, lo, hi] of [[1, 340, 720], [2, 460, 1200], [3, 600, 1800], [4, 800, 2400]]) { cols = cs; for (let x = lo; x <= hi && !L; x += 20) if (fit(x, cs)) L = x; if (L) break; }
+    const H = Math.round((L || 2400) * A4H);
+    if (L) { el.style.height = H + 'px'; el.style.display = 'flex'; el.style.flexDirection = 'column'; grid.style.flex = '1'; grid.style.gridAutoRows = '1fr'; }
+    else { L = 2400; cols = 4; fit(L, cols); }
+    tiles.forEach(t => { t.style.justifyContent = 'center'; });
+    const cv = await withTimeout(window.html2canvas(el, {scale: A4W_PX / L, width: L, height: el.offsetHeight, backgroundColor: getComputedStyle(wrap).backgroundColor, logging: false, imageTimeout: 8000}), 40000);
+    if (cv.height <= Math.round(A4W_PX * A4H) + 2) return cv;
+    // Still taller than one sheet (very many tiles): shrink onto an A4 sheet.
+    const out = document.createElement('canvas'); out.width = A4W_PX; out.height = Math.round(A4W_PX * A4H); const g = out.getContext('2d');
+    g.fillStyle = getComputedStyle(wrap).backgroundColor; g.fillRect(0, 0, out.width, out.height); const k = out.height / cv.height; g.drawImage(cv, (out.width - cv.width * k) / 2, 0, cv.width * k, out.height); return out; }
   finally { host.remove(); }
 }
-async function exportImage() {
-  const dlg = openDlg(`${dlgTop('Seite als Bild')}<p class="busy">Bild wird erstellt …</p>`);
+
+async function exportImage(photos = true) {
+  const dlg = openDlg(`${dlgTop('Seite als Bild')}<p class="busy">Bild wird erstellt … das dauert bis zu einer halben Minute.</p>`);
   try {
-    const cv = await pageCanvas(cur, rec, rec.look || S.look); const blob = await canvasBlob(cv); const url = URL.createObjectURL(blob);
+    const cv = await pageCanvas(cur, rec, rec.look || S.look, {photos}); const blob = await canvasBlob(cv); if (!blob) throw new Error('leer'); const url = URL.createObjectURL(blob);
     const name = `meintag-${cur}.jpg`;
-    dlg.innerHTML = `${dlgTop('Ihre Tagesseite als Bild')}<img class="shot" src="${url}" alt="Vorschau der Tagesseite">
+    dlg.innerHTML = `${dlgTop('Ihre Tagesseite als Bild (DIN A4)')}${photos ? '' : '<p class="soft">Dieses Bild ist ohne Fotos entstanden.</p>'}<img class="shot" src="${url}" alt="Vorschau der Tagesseite">
       <div class="foot"><button type="button" class="btn2" data-share>Teilen (z. B. WhatsApp-Status)</button><button type="button" class="btn2 gr" data-save>Bild speichern</button></div>
       <h3>So kommt das Bild in den WhatsApp-Status</h3>
       <ol class="steps"><li>„Teilen“ tippen und WhatsApp wählen, dann „Mein Status“. Oder: Bild speichern.</li><li>In WhatsApp unten auf „Status“ und das Kamera-Symbol tippen, Bild auswählen.</li><li>Auf „Senden“ tippen – fertig!</li></ol>`;
     dlg.onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-close')) return closeDlg();
       if (b.hasAttribute('data-share')) { if (!(await shareFile(blob, name, 'Mein Tag'))) { toast('Teilen geht hier nicht – das Bild wird gespeichert.'); saveFile(blob, name); } }
       if (b.hasAttribute('data-save')) saveFile(blob, name); };
-  } catch (err) { console.error(err); dlg.querySelector('.busy').textContent = 'Das Bild konnte nicht erstellt werden. Bitte erneut versuchen.'; }
+  } catch (err) { console.error(err);
+    dlg.innerHTML = `${dlgTop('Seite als Bild')}<p>Das Bild ließ sich nicht erstellen${err.message === 'timeout' ? ' (es dauerte zu lange)' : ''}.</p><div class="foot"><button type="button" class="btn2" data-again>Noch einmal versuchen</button>${photos ? '<button type="button" class="btn2 gr" data-nophoto>Ohne Fotos versuchen</button>' : ''}</div>`;
+    dlg.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-close')) return closeDlg(); if (b.hasAttribute('data-again')) exportImage(photos); if (b.hasAttribute('data-nophoto')) exportImage(false); }; }
 }
