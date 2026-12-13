@@ -43,7 +43,7 @@ export const T = {
   r:(v,c)=>`<div class="row"><svg viewBox="0 0 84 84" aria-hidden="true"><rect x="4" y="10" width="76" height="70" rx="8" fill="#fff" stroke="currentColor" stroke-width="4"/><rect x="4" y="10" width="76" height="22" rx="8" fill="var(--acc)"/><text x="42" y="68" text-anchor="middle" font-size="34" font-weight="700" fill="#111" font-family="Arial">${c.date.getDate()}</text></svg><p class="quote">„${esc(v.own||SPRUECHE[v.pick])}“</p></div>`},
  lied:{n:'Lied des Tages', i:'music', f:[{k:'pick',t:'choice',l:'Lied auswählen',opts:LIEDER.map(x=>x[0]+' – '+x[1]),def:c=>c.xmas?13+c.seed%3:c.seed%13},{k:'url',t:'text',l:'Eigener YouTube-Link (optional, beginnt mit https://)'}],
   r:v=>{ const [t,a] = LIEDER[v.pick]; const u = safeYt(v.url) || ytSearch(t,a); return `<div class="row">${vinyl()}<div><div class="mid">${esc(t)}</div><div class="soft">${esc(a)}</div></div></div><a class="lnk noex" href="${esc(u)}" target="_blank" rel="noopener">▶ Auf YouTube anhören</a>`; }},
- kochen:{n:'Was esse oder koche ich heute?', i:'pot', f:[{k:'pick',t:'choice',none:true,l:'Gericht auswählen',opts:GERICHTE.map(g=>g[0]),def:c=>c.xmas&&c.date.getDate()>=24?10:c.seed%10},{k:'own',t:'text',l:'Oder eigenes Gericht'},{k:'img',t:'photo',l:'Foto vom Essen'}],
+ kochen:{n:'Was esse oder koche ich heute?', i:'pot', f:[{k:'pick',t:'choice',none:true,rnd:true,l:'Gericht auswählen',opts:GERICHTE.map(g=>g[0]),def:c=>c.xmas&&c.date.getDate()>=24?10:c.seed%10},{k:'own',t:'text',l:'Oder eigenes Gericht'},{k:'img',t:'photo',l:'Foto vom Essen'}],
   r:(v,c,d)=>(d.pick==null && !d.own && !d.img) ? `<div class="addbig"><span>＋</span>Gericht hinzufügen</div>` : pic(c.u(v.img), plate(GERICHTE[v.pick][1])) + `<div class="mid">${esc(v.own||GERICHTE[v.pick][0])}</div>`},
  meme:{n:'Spruch zum Schmunzeln', i:'smile', f:[{k:'pick',t:'choice',l:'Bild auswählen',opts:MEMES.map(m=>m[0])},{k:'mm',t:'memegen',l:'Eigenes Meme'}],
   r:(v,c)=>v.mm ? pic(c.u(v.mm), '') : `<div class="meme">${M[MEMES[v.pick][1]]}<b>${esc(MEMES[v.pick][0])}</b></div>`},
@@ -64,6 +64,10 @@ export const T = {
  nachricht:{n:'Meine Nachricht des Tages', i:'news', f:[{k:'nw',t:'news',l:'Nachricht'}],
   r:v=>{ const n = v.nw; if (!n) return `<div class="addbig"><span>＋</span>Nachricht auswählen</div>`;
     return `<p class="big">${esc(n.t)}</p>${n.s ? `<p class="mid">${esc(n.s)}</p>` : ''}<div class="soft">Quelle: tagesschau.de${n.d ? ' · ' + esc(new Date(n.d).toLocaleDateString('de-DE', {day:'numeric', month:'long'})) : ''}</div>${/^https:\/\/(www\.)?tagesschau\.de\//.test(n.u||'') ? `<a class="lnk noex" href="${esc(n.u)}" target="_blank" rel="noopener">Ganzen Artikel lesen</a>` : ''}`; }},
+ gemacht:{n:'Heute habe ich gemacht', i:'tool', f:[{k:'pick',t:'choice',none:true,l:'Was haben Sie gemacht?',opts:['gebastelt','gebacken','genäht','gestrickt','gemalt','repariert','gebaut','gewerkelt']},{k:'what',t:'text',l:'Was genau? (zum Beispiel „einen Adventskranz“)',def:()=>''},{k:'imgs',t:'photos',max:3,l:'Fotos (bis zu 3)'},{k:'note',t:'text',l:'Ein Satz dazu',def:()=>''}],
+  r:(v,c,d)=>{ const u = v.imgs.map(c.u).filter(Boolean); if (d.pick==null && !(d.what||'').trim() && !u.length) return `<div class="addbig"><span>＋</span>Heute habe ich … hinzufügen</div>`;
+    const verb = d.pick==null ? 'gemacht' : ['gebastelt','gebacken','genäht','gestrickt','gemalt','repariert','gebaut','gewerkelt'][v.pick];
+    return `<p class="big">Heute habe ich ${esc(verb)}${v.what ? ': ' + esc(v.what) : ''}</p>` + (u.length ? collage(u, v.lay, v.frame) : '') + (v.note ? `<div class="mid">${esc(v.note)}</div>` : ''); }},
  raetsel:{n:'Rätsel des Tages', i:'puzzle', f:[{k:'pick',t:'choice',l:'Rätsel auswählen',opts:RAETSEL.map(r=>r[0])}],
   r:v=>`<p class="mid">${esc(RAETSEL[v.pick][0])}</p><div>Lösung: <span class="flip">${esc(RAETSEL[v.pick][1])}</span></div>`},
  garten:{n:'Gartentipp', i:'leaf', f:[{k:'pick',t:'choice',l:'Tipp auswählen',opts:GARTEN,def:c=>c.date.getMonth()}],
@@ -113,12 +117,13 @@ export function tileHTML(slot, i, c, editable) {
 /** Facts about a day for the calendar and summaries. */
 export function facts(rec) {
   const c = ctxFor(rec.day); const out = {photos:[], video:null, videoThumb:null, status:'', quote:'', song:null, dish:'', mood:''};
-  (rec.slots||[]).forEach((s, i) => { const v = resolve(s, c, i), d = s.data || {};
+  (rec.slots||[]).forEach((s, i) => { if (!T[s.type]) return; const v = resolve(s, c, i), d = s.data || {};
     if (s.type==='foto') out.photos.push(...v.imgs);
     if ((s.type==='kochen' || s.type==='frueher' || s.type==='tier') && v.img) out.photos.push(v.img);
     if (s.type==='ausflug') { out.photos.push(...v.imgs); if (d.vid && !out.video) { out.video = d.vid; out.videoThumb = d.thumb; } }
     if (s.type==='video' && d.vid) { out.video = d.vid; out.videoThumb = d.thumb; }
     if (!T[s.type]) return;
+    if (s.type==='gemacht') out.photos.push(...v.imgs);
     if (s.type==='meme' && d.mm) out.photos.push(d.mm);
     if (s.type==='status') out.status = v.own || STATUS[v.pick];
     if (s.type==='spruch') out.quote = v.own || SPRUECHE[v.pick];

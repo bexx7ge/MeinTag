@@ -19,7 +19,7 @@ export async function editTile(day, rec, i, save) {
   let news = null; if (t.f.some(f => f.t==='news')) { try { news = social?.news ? await social.news() : []; } catch (e) { news = []; } }
   const c = ctxFor(day, db.cachedUrl), v = resolve(s, c, i);
   const fields = t.f.map(f => {
-    if (f.t==='choice') return `<h3>${esc(f.l)}</h3><div class="ch" data-k="${f.k}">${f.opts.map((o,oi) => `<button type="button" data-v="${oi}" class="${oi===v[f.k] && !(f.none && s.data[f.k]==null)?'sel':''}">${esc(o)}</button>`).join('')}</div>${f.none?'<div class="up"><button type="button" class="btn2 gr" data-rndc="'+f.k+'">🎲 Zufälliges Gericht nehmen</button></div>':''}`;
+    if (f.t==='choice') return `<h3>${esc(f.l)}</h3><div class="ch" data-k="${f.k}">${f.opts.map((o,oi) => `<button type="button" data-v="${oi}" class="${oi===v[f.k] && !(f.none && s.data[f.k]==null)?'sel':''}">${esc(o)}</button>`).join('')}</div>${f.rnd?'<div class="up"><button type="button" class="btn2 gr" data-rndc="'+f.k+'">🎲 Zufälliges Gericht nehmen</button></div>':''}`;
     if (f.t==='quote') { const today = f.def(c);
       return `<h3>${esc(f.l)}</h3><p class="quote big2">„${esc(s.data.own || f.opts[v[f.k]])}“</p>
         <div class="up"><button type="button" class="btn2" data-rand>Zufälligen Spruch nehmen</button>${(s.data.pick!=null||s.data.own)?'<button type="button" class="btn2 gr" data-today>Spruch des Tages zurück</button>':''}</div>
