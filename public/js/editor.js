@@ -53,7 +53,7 @@ export async function editTile(day, rec, i, save) {
     return '';
   }).join('');
   const dlg = openDlg(`${dlgTop(t.n, 'Änderungen werden sofort übernommen.')}${fields}
-    <div class="foot"><button type="button" class="btn2 gr" data-reset>Auf Vorschlag zurücksetzen</button>${i>=10?'<button type="button" class="btn2 rd" data-remove>Kachel entfernen</button>':''}<button type="button" class="btn2" data-close>Fertig</button></div>`);
+    <div class="foot"><button type="button" class="btn2 gr" data-reset>Auf Vorschlag zurücksetzen</button>${i>=10?'<button type="button" class="btn2 rd" data-remove>Baustein entfernen</button>':''}<button type="button" class="btn2" data-close>Fertig</button></div>`);
   const again = async () => { await save(); editTile(day, rec, i, save); };
   dlg.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -84,7 +84,7 @@ export async function editTile(day, rec, i, save) {
     if (b.hasAttribute('data-studio')) return studio(day, rec, i, save);
     if (b.hasAttribute('data-vsave')) { const bl = await db.getMedia(s.data.vid); return saveFile(bl, `video-${day}.${/mp4/.test(bl?.type||'')?'mp4':'webm'}`); }
     if (b.hasAttribute('data-reset')) { s.data = {}; toast('Vorschlag wiederhergestellt'); return again(); }
-    if (b.hasAttribute('data-remove')) { rec.slots.splice(i, 1); await save(); closeDlg(); toast('Kachel entfernt'); }
+    if (b.hasAttribute('data-remove')) { rec.slots.splice(i, 1); await save(); closeDlg(); toast('Baustein entfernt'); }
   };
   dlg.oninput = e => {
    const cdk = e.target.dataset.cd; if (cdk) { s.data.cd = {...resolve(s, c, i).cd, [cdk]: e.target.value}; clearTimeout(dlg._t); dlg._t = setTimeout(save, 400); return; }
@@ -116,7 +116,7 @@ export async function editTile(day, rec, i, save) {
 /** One place to rearrange the page: move tiles up/down or swap a tile for another kind. */
 export function customize(rec, save) {
   let swap = -1;
-  const list = () => `${dlgTop('Kacheln anpassen', 'Einfacher geht es direkt auf der Seite: eine Kachel länger gedrückt halten und verschieben, mit ✕ entfernen, mit „+ Weitere Kachel“ hinzufügen.')}
+  const list = () => `${dlgTop('Bausteine anpassen', 'Einfacher geht es direkt auf der Seite: einen Baustein länger gedrückt halten und verschieben, mit ✕ entfernen, mit „+ Weiteren Baustein“ hinzufügen.')}
     <ul class="clist">${rec.slots.map((s, i) => `<li><span><b>${esc(T[s.type]?.n || s.type)}</b></span><span class="up"><button type="button" class="btn2 gr" data-up="${i}" ${i ? '' : 'disabled'} aria-label="nach oben">▲</button><button type="button" class="btn2 gr" data-down="${i}" ${i < rec.slots.length-1 ? '' : 'disabled'} aria-label="nach unten">▼</button><button type="button" class="btn2 gr" data-swap="${i}">Austauschen</button></span></li>`).join('')}</ul>
     <div class="foot"><button type="button" class="btn2" data-close>Fertig</button></div>`;
   const dlg = openDlg(list());
@@ -124,21 +124,21 @@ export function customize(rec, save) {
   dlg.onclick = async e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (b.hasAttribute('data-close')) return closeDlg();
     if (b.dataset.up != null) return move(+b.dataset.up, +b.dataset.up - 1);
     if (b.dataset.down != null) return move(+b.dataset.down, +b.dataset.down + 1);
-    if (b.dataset.swap != null) { swap = +b.dataset.swap; dlg.innerHTML = `${dlgTop('Wodurch ersetzen?', 'Die Kachel „' + (T[rec.slots[swap].type]?.n || '') + '“ wird ausgetauscht.')}${typeGrid('')}<div class="foot"><button type="button" class="btn2 gr" data-back>Zurück</button></div>`; return; }
+    if (b.dataset.swap != null) { swap = +b.dataset.swap; dlg.innerHTML = `${dlgTop('Wodurch ersetzen?', 'Der Baustein „' + (T[rec.slots[swap].type]?.n || '') + '“ wird ausgetauscht.')}${typeGrid('')}<div class="foot"><button type="button" class="btn2 gr" data-back>Zurück</button></div>`; return; }
     if (b.hasAttribute('data-back')) { dlg.innerHTML = list(); return; }
-    if (b.dataset.type && swap >= 0) { rec.slots[swap] = {type: b.dataset.type, data: {}}; swap = -1; await save(); dlg.innerHTML = list(); toast('Kachel ausgetauscht'); } };
+    if (b.dataset.type && swap >= 0) { rec.slots[swap] = {type: b.dataset.type, data: {}}; swap = -1; await save(); dlg.innerHTML = list(); toast('Baustein ausgetauscht'); } };
 }
 
 export function addTile(rec, save) {
   const pick = new Set(), keys = Object.keys(T);
-  const body = () => `${dlgTop('Welche Kacheln sollen dazukommen?', 'Tippen Sie auf alle Kacheln, die Sie möchten (✓). Dann unten auf „Übernehmen“.')}
+  const body = () => `${dlgTop('Welche Bausteine sollen dazukommen?', 'Tippen Sie auf alle Bausteine, die Sie möchten (✓). Dann unten auf „Übernehmen“.')}
     <div class="ch multi">${keys.map(k => `<button type="button" data-type="${k}" aria-pressed="${pick.has(k)}" class="${pick.has(k) ? 'sel' : ''}"><span class="chk" aria-hidden="true">${pick.has(k) ? '✓' : ''}</span>${ico(T[k].i)}${esc(T[k].n)}</button>`).join('')}</div>
     <div class="foot"><button type="button" class="btn2 gr" data-close>Abbrechen</button><button type="button" class="btn2" data-ok ${pick.size ? '' : 'disabled'}>Übernehmen${pick.size ? ` (${pick.size})` : ''}</button></div>`;
   const dlg = openDlg(body()), keep = () => dlg.scrollTop;
   dlg.onclick = async e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (b.hasAttribute('data-close')) return closeDlg();
     if (b.dataset.type) { const y = keep(); pick.has(b.dataset.type) ? pick.delete(b.dataset.type) : pick.add(b.dataset.type); dlg.innerHTML = body(); dlg.scrollTop = y; return; }
     if (b.hasAttribute('data-ok')) { const first = rec.slots.length; keys.filter(k => pick.has(k)).forEach(k => rec.slots.push({type: k, data: {}})); await save(); closeDlg();
-      toast(pick.size === 1 ? T[[...pick][0]].n + ' hinzugefügt' : `${pick.size} Kacheln hinzugefügt`); $('#grid')?.children[first]?.scrollIntoView({behavior: 'smooth', block: 'center'}); } };
+      toast(pick.size === 1 ? T[[...pick][0]].n + ' hinzugefügt' : `${pick.size} Bausteine hinzugefügt`); $('#grid')?.children[first]?.scrollIntoView({behavior: 'smooth', block: 'center'}); } };
 }
 
 /* ---------- Video caption studio ---------- */

@@ -98,7 +98,7 @@ function enableDrag(grid) {
     s.el.classList.remove('drag'); s.el.style.transform = ''; s.over?.classList.remove('drop'); document.body.classList.remove('dragging');
     noClickUntil = Date.now() + 500;
     const to = s.over ? +s.over.dataset.i : -1;
-    if (!cancel && to >= 0 && to !== s.i) { rec.slots.splice(to, 0, rec.slots.splice(s.i, 1)[0]); await save(); toast('Kachel verschoben'); } };
+    if (!cancel && to >= 0 && to !== s.i) { rec.slots.splice(to, 0, rec.slots.splice(s.i, 1)[0]); await save(); toast('Baustein verschoben'); } };
   grid.addEventListener('pointerdown', e => {
     if (e.button > 0 || st) return; const t = e.target.closest('.tile'); if (!t || t.dataset.i == null || e.target.closest('a,button,video,input,.tools')) return;
     st = {el: t, i: +t.dataset.i, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, sy0: window.scrollY, active: false, over: null};
@@ -111,13 +111,13 @@ function enableDrag(grid) {
   grid.addEventListener('contextmenu', e => { if (e.target.closest('.tile')) e.preventDefault(); });
 }
 
-/** Takes a tile off today's page after a short question. It can be added again with "+ Weitere Kachel". */
+/** Takes a tile off today's page after a short question. It can be added again with "+ Weiteren Baustein". */
 function removeTile(i) {
-  const slot = rec.slots[i]; if (!slot) return; const name = T[slot.type]?.n || 'Kachel';
-  const dlg = openDlg(`${dlgTop(`„${name}“ entfernen?`)}<p>Die Kachel verschwindet von dieser Seite und auch von den nächsten neuen Seiten. Was Sie darin eingetragen haben, geht verloren.</p><p>Sie können sie jederzeit mit „+ Weitere Kachel hinzufügen“ wieder holen.</p>
+  const slot = rec.slots[i]; if (!slot) return; const name = T[slot.type]?.n || 'Baustein';
+  const dlg = openDlg(`${dlgTop(`„${name}“ entfernen?`)}<p>Der Baustein verschwindet von dieser Seite und auch von den nächsten neuen Seiten. Was Sie darin eingetragen haben, geht verloren.</p><p>Sie können sie jederzeit mit „+ Weiteren Baustein hinzufügen“ wieder holen.</p>
     <div class="foot"><button type="button" class="btn2 gr" data-close>Nein, behalten</button><button type="button" class="btn2 rd" data-yes>Ja, entfernen</button></div>`);
   dlg.onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-close')) return closeDlg();
-    if (b.hasAttribute('data-yes')) { rec.slots.splice(i, 1); closeDlg(); await save(); toast(`„${name}“ entfernt – wieder holen mit „+ Weitere Kachel“`); } };
+    if (b.hasAttribute('data-yes')) { rec.slots.splice(i, 1); closeDlg(); await save(); toast(`„${name}“ entfernt – wieder holen mit „+ Weiteren Baustein“`); } };
 }
 export async function setLook(look) { S.look = look; if (rec) { rec.look = look; await saveDay(cur, rec); } await renderPage(); }
 

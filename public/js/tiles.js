@@ -111,7 +111,7 @@ export function resolve(slot, c, idx) {
 export function tileHTML(slot, i, c, editable) {
   const t = T[slot.type]; if (!t) return '';
   const v = resolve(slot, c, i);
-  return `<div class="tile" ${editable ? `role="button" tabindex="0" data-i="${i}" aria-label="${esc(t.n)} ändern"` : ''}><div class="th">${ico(t.i)}<span>${esc(t.n)}</span></div>${editable ? `<span class="tools noex"><span class="ed">Ändern</span><button type="button" class="rm" data-rm="${i}" aria-label="${esc(t.n)} entfernen" title="Kachel entfernen">✕</button></span>` : ''}${t.r(v, c, slot.data || {})}</div>`;
+  return `<div class="tile" ${editable ? `role="button" tabindex="0" data-i="${i}" aria-label="${esc(t.n)} ändern"` : ''}><div class="th">${ico(t.i)}<span>${esc(t.n)}</span></div>${editable ? `<span class="tools noex"><span class="ed">Ändern</span><button type="button" class="rm" data-rm="${i}" aria-label="${esc(t.n)} entfernen" title="Baustein entfernen">✕</button></span>` : ''}${t.r(v, c, slot.data || {})}</div>`;
 }
 
 /** Facts about a day for the calendar and summaries. */
