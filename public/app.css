@@ -374,3 +374,4 @@ details.howstar{padding:8px 14px}details.howstar summary{font-weight:700;cursor:
 .ndot{position:absolute;top:2px;right:2px;width:14px;height:14px;border-radius:50%;background:#d4151b;border:2px solid #fff}
 .newt{background:#d4151b;color:#fff;border-radius:10px;padding:1px 8px;font-size:.85em}
 .cifeed{padding:8px 14px!important;margin-bottom:10px}.cifeed h2{font-size:1.05em;margin:0 0 4px}.cifeed ul{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:0}.cifeed li{display:flex;align-items:center;gap:8px;border:0!important;padding:0!important;min-height:0!important}.cifeed .cface{font-size:1.8em}
+.cm input{min-width:0}.cm button{flex:none}.sent{color:#2b6b3a;font-size:.8em;font-weight:700;white-space:nowrap}

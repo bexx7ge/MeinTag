@@ -70,17 +70,17 @@ export async function reactBox(pageId, el, {own = false} = {}) {
     ${counts.length ? `<div class="r sum">${counts.map(([e,n]) => `<span class="pill" title="${esc((r.emojis[e]||[]).join(', '))}">${e} ${n}</span>`).join('')}<span class="soft">${esc(Object.values(r.emojis).flat().filter((x,i,a) => a.indexOf(x)===i).slice(0,4).join(', '))}</span></div>` : (own ? '<p class="soft">Noch keine Reaktionen auf diese Seite.</p>' : '')}
     ${can ? `<div class="r emo" role="group" aria-label="Reagieren">${EMOJI.map(e => `<button type="button" class="emob ${r.my===e?'on':''}" data-emo="${e}" aria-label="Mit ${e} reagieren">${e}</button>`).join('')}</div>` : ''}
     ${r.videos.length ? `<div class="vids">${r.videos.map((v,i) => `<button type="button" class="vrep" data-play="${i}"><span class="vth" style="${v.thumb?`background-image:url('${esc(v.thumb)}')`:''}"><span class="vbadge">▶ Video</span></span><span><b>${esc(v.name)}</b><br>${Math.round(v.dur||0)} Sekunden</span></button>`).join('')}</div>` : ''}
-    ${r.comments.length ? `<ul class="cms">${r.comments.map(c => `<li><b>${esc(c.name)}:</b> ${esc(c.text)}</li>`).join('')}</ul>` : ''}
+    ${r.comments.length ? `<ul class="cms">${r.comments.map(c => `<li><b>${esc(c.name)}:</b> ${esc(c.text)}${c.mine ? ' <span class="sent">✓ gesendet</span>' : ''}</li>`).join('')}</ul>` : ''}
     ${can ? `<div class="r">${QUICK.map(q => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
     <form class="cm"><input type="text" aria-label="Kommentar schreiben" placeholder="Kommentar schreiben …" maxlength="300"><button type="submit">Senden</button></form>
     <button type="button" class="vbtn" data-vrec>${ico('film')} Mit Video antworten (bis ${VMAX} Sek.)</button>` : ''}`;
   el.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.emo) { await social.react(pageId, b.dataset.emo); return reactBox(pageId, el, {own}); }
-    if (b.dataset.q) { await social.comment(pageId, b.dataset.q); return reactBox(pageId, el, {own}); }
+    if (b.dataset.emo) { await social.react(pageId, b.dataset.emo); toast(r.my === b.dataset.emo ? 'Zurückgenommen' : '✓ Gesendet: ' + b.dataset.emo); return reactBox(pageId, el, {own}); }
+    if (b.dataset.q) { await social.comment(pageId, b.dataset.q); toast('✓ Gesendet: ' + b.dataset.q); return reactBox(pageId, el, {own}); }
     if (b.dataset.play != null) { const v = r.videos[+b.dataset.play]; openDlg(`${dlgTop('Video von ' + v.name)}<video class="full" src="${esc(v.url)}" controls autoplay playsinline></video>`); return; }
     if (b.hasAttribute('data-vrec')) { const v = await recordVideo(VMAX); if (v) { toast('Video wird gesendet …'); await social.videoReply(pageId, v); toast('Video-Antwort gesendet'); reactBox(pageId, el, {own}); } }
   };
-  el.onsubmit = async e => { e.preventDefault(); const inp = $('input', e.target), x = inp.value.trim(); if (!x) return; await social.comment(pageId, x.slice(0,300)); reactBox(pageId, el, {own}); };
+  el.onsubmit = async e => { e.preventDefault(); const inp = $('input', e.target), x = inp.value.trim(); if (!x) return; await social.comment(pageId, x.slice(0,300)); toast('✓ Kommentar gesendet'); reactBox(pageId, el, {own}); };
 }
 
 /* ---------- Family view ---------- */
