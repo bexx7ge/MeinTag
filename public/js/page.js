@@ -6,6 +6,7 @@ import {S, getDay, saveDay} from './store.js';
 import {editTile, addTile, customize} from './editor.js';
 import {social, reactBox} from './social.js';
 import {filmPic} from './content.js';
+import {avatarHTML} from './avatar.js';
 
 let cur = todayK(), rec = null, recDay = null, noClickUntil = 0;
 export const currentDay = () => cur;
@@ -19,6 +20,7 @@ export async function renderPage(keep) {
   $('#app').dataset.look = rec.look || S.look;
   $('#dt').textContent = fmtLong(cur);
   $('#who').textContent = S.name ? `${S.name}s Tag` : 'Mein Tag';
+  { const a = social?.avatar?.(); $('#hAv').innerHTML = a && a.url ? avatarHTML({...a, name: S.name}, true) : ''; }
   $('#bToday').disabled = cur === todayK();
   $('#bNext').disabled = cur >= shiftK(todayK(), 7);
   $('#grid').innerHTML = rec.slots.map((s, i) => tileHTML(s, i, c, true)).join('');
