@@ -320,3 +320,5 @@ body.dragging{cursor:grabbing;-webkit-user-select:none;user-select:none}
 .bgm .up{display:flex;gap:8px;flex-wrap:wrap}
 .mgrp{flex-basis:100%;margin:10px 0 2px;font-size:1em}
 .bgmb{margin:8px 0}
+.ytf{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:12px;background:#000;margin:6px 0}
+.chlink{display:inline-flex;align-items:center;min-height:48px;padding:6px 14px;border:2px solid #333;border-radius:10px;background:#fff;color:#111;font-weight:700;text-decoration:none}
