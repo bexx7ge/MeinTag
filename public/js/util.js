@@ -69,3 +69,11 @@ export async function saveFile(blob, name) {
 export const canvasBlob = (cv, type = 'image/jpeg', q = .9) => new Promise(ok => cv.toBlob(ok, type, q));
 export const loadImg = src => new Promise((ok, fail) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = fail; im.src = src; });
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/** A day can be changed until 10:00 (Berlin) on the next morning; then it stays as it is. */
+export function dayState(day) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23'}).formatToParts(new Date()).map(x => [x.type, x.value]));
+  const bd = `${p.year}-${p.month}-${p.day}`, next = shiftK(day, 1);
+  const locked = bd > next || (bd === next && Number(p.hour) >= 10);
+  return {locked, grace: !locked && day < bd};
+}

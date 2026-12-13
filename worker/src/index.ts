@@ -332,6 +332,10 @@ async function route(c: Ctx): Promise<Response> {
 
   if ((m = p.match(/^\/api\/pages\/(\d{4}-\d{2}-\d{2})$/)) && M === "PUT") {
     const me = need(c), b = await bodyJson(req), day = m[1], id = `${me.id}_${day}`;
+    { // Ein Tag ist bis 10 Uhr am Folgetag änderbar, danach bleibt er so wie er ist
+      const now = berlin(), next = new Date(day + "T12:00:00Z"); next.setUTCDate(next.getUTCDate() + 1);
+      const nd = next.toISOString().slice(0, 10);
+      if (now.day > nd || (now.day === nd && now.hour >= 10)) throw bad("day_locked", 403); }
     const slots = JSON.stringify(b.slots ?? []), media = JSON.stringify(b.media ?? {});
     if (slots.length > 400_000 || media.length > 100_000) throw bad("too_large", 413);
     const existed = await env.DB.prepare("select 1 from pages where id = ?").bind(id).first();

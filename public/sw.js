@@ -1,5 +1,5 @@
 /* MeinTag service worker: works offline (app files cached) and shows push notifications. */
-const VERSION = 'meintag-v14';
+const VERSION = 'meintag-v15';
 const SHELL = ['./', 'index.html', 'app.css', 'manifest.webmanifest',
   'js/main.js', 'js/util.js', 'js/db.js', 'js/store.js', 'js/content.js', 'js/tiles.js', 'js/editor.js', 'js/media.js', 'js/page.js', 'js/social.js', 'js/calendar.js', 'js/summary.js', 'js/settings.js', 'js/cloud.js', 'js/auth.js', 'js/friends.js','js/history.js','js/avatar.js',
   'vendor/html2canvas.min.js', 'vendor/jspdf.umd.min.js', 'icons/icon-192.png', 'icons/icon-512.png'];

@@ -1,5 +1,5 @@
 /* "Heute": the page of a day, its tiles, reactions on it and the export as an image. */
-import {$, esc, toast, todayK, shiftK, fmtLong, openDlg, closeDlg, dlgTop, saveFile, shareFile, canvasBlob} from './util.js';
+import {dayState, $, esc, toast, todayK, shiftK, fmtLong, openDlg, closeDlg, dlgTop, saveFile, shareFile, canvasBlob} from './util.js';
 import {ctxFor, tileHTML, T} from './tiles.js';
 import * as db from './db.js';
 import {S, getDay, saveDay} from './store.js';
@@ -23,7 +23,9 @@ export async function renderPage(keep) {
   { const a = social?.avatar?.(); $('#hAv').innerHTML = a ? `<button type="button" class="avbtn" data-goavatar aria-label="Profilbild ${a.url ? 'ändern' : 'hinzufügen'}">${avatarHTML({...a, name: S.name}, true)}${a.url ? '' : '<small>Profilbild</small>'}</button>` : ''; }
   $('#bToday').disabled = cur === todayK();
   $('#bNext').disabled = cur >= shiftK(todayK(), 7);
-  $('#grid').innerHTML = rec.slots.map((s, i) => tileHTML(s, i, c, true)).join('');
+  const lk = dayState(cur).locked;
+  document.querySelectorAll('.tipbar, #bAdd').forEach(el => el.hidden = lk);
+  $('#grid').innerHTML = rec.slots.map((s, i) => tileHTML(s, i, c, !lk)).join('');
   const own = $('#ownRx');
   if (social) reactBox(social.myPageId(cur), own, {own:true});
   renderPubBar();
@@ -31,22 +33,27 @@ export async function renderPage(keep) {
 /** Family only sees a page after "veröffentlichen"; afterwards changes are passed on automatically. */
 function renderPubBar() {
   const bar = $('#pubBar'); if (!bar) return;
-  if (social?.mode !== 'cloud' || cur > todayK()) { bar.innerHTML = ''; return; }
+  const ds = dayState(cur);
+  if (ds.locked) { bar.innerHTML = '<div class="pub done"><p class="ok">🔒 Dieser Tag ist abgeschlossen. Er bleibt so, wie er ist, und kann nicht mehr geändert werden.</p></div>'; return; }
+  const grace = ds.grace ? '<p class="soft">Dieser Tag kann noch bis heute 10 Uhr geändert werden. Danach bleibt er so, wie er ist.</p>' : '';
+  if (social?.mode !== 'cloud' || cur > todayK()) { bar.innerHTML = grace; return; }
   bar.innerHTML = rec.published
     ? `<div class="pub done"><p class="ok">✓ Diese Seite ist für Ihre Familie und Freunde sichtbar. Änderungen werden automatisch übernommen.</p></div>`
     : `<div class="pub"><p><b>Noch ein Entwurf.</b> Familie und Freunde sehen die Seite erst, wenn Sie sie veröffentlichen. Dann bekommen sie auch eine Nachricht.</p><button type="button" class="btn2 big" data-pub>Jetzt für Familie und Freunde veröffentlichen</button></div>`;
+  bar.insertAdjacentHTML('beforeend', grace);
 }
 async function publish(btn) {
+  if (dayState(cur).locked) { toast('Dieser Tag ist abgeschlossen.'); return renderPage(); }
   btn.disabled = true; btn.textContent = 'Wird veröffentlicht … bitte warten';
   const ok = await social.syncDay(cur, rec);
   if (!ok) { btn.disabled = false; btn.textContent = 'Jetzt für Familie und Freunde veröffentlichen'; return toast('Das hat nicht geklappt. Bitte Internet prüfen und noch einmal versuchen.'); }
   rec.published = true; await db.put('days', cur, rec); renderPubBar();
   toast('Veröffentlicht – Familie und Freunde bekommen eine Nachricht');
 }
-const save = async () => { await saveDay(cur, rec); await renderPage(true); };
+const save = async () => { if (dayState(cur).locked) { toast('Dieser Tag ist abgeschlossen.'); return renderPage(); } await saveDay(cur, rec); await renderPage(true); };
 
 export function initPage() {
-  $('#grid').addEventListener('click', e => { if (Date.now() < noClickUntil) { e.preventDefault(); e.stopPropagation(); return; } const rm = e.target.closest('.rm'); if (rm) { e.stopPropagation(); return removeTile(+rm.dataset.rm); } if (e.target.closest('a,video')) return; const t = e.target.closest('.tile'); if (t) editTile(cur, rec, +t.dataset.i, save); });
+  $('#grid').addEventListener('click', e => { if (Date.now() < noClickUntil) { e.preventDefault(); e.stopPropagation(); return; } const rm = e.target.closest('.rm'); if (rm) { e.stopPropagation(); return removeTile(+rm.dataset.rm); } if (e.target.closest('a,video')) return; const t = e.target.closest('.tile'); if (t && t.dataset.i != null) editTile(cur, rec, +t.dataset.i, save); });
   $('#grid').addEventListener('keydown', e => { if (e.target.closest('.rm')) return; if ((e.key==='Enter'||e.key===' ') && e.target.classList.contains('tile')) { e.preventDefault(); editTile(cur, rec, +e.target.dataset.i, save); } });
   $('#hAv').addEventListener('click', e => { if (!e.target.closest('[data-goavatar]')) return; document.querySelector('.nav [data-go="einstellungen"]')?.click(); setTimeout(() => document.getElementById('avSet')?.scrollIntoView({behavior:'smooth', block:'start'}), 600); });
   $('#bAdd').addEventListener('click', () => addTile(rec, save));
@@ -76,7 +83,7 @@ function enableDrag(grid) {
     const to = s.over ? +s.over.dataset.i : -1;
     if (!cancel && to >= 0 && to !== s.i) { rec.slots.splice(to, 0, rec.slots.splice(s.i, 1)[0]); await save(); toast('Kachel verschoben'); } };
   grid.addEventListener('pointerdown', e => {
-    if (e.button > 0 || st) return; const t = e.target.closest('.tile'); if (!t || e.target.closest('a,button,video,input,.tools')) return;
+    if (e.button > 0 || st) return; const t = e.target.closest('.tile'); if (!t || t.dataset.i == null || e.target.closest('a,button,video,input,.tools')) return;
     st = {el: t, i: +t.dataset.i, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, sy0: window.scrollY, active: false, over: null};
     st.timer = setTimeout(() => { if (!st) return; st.active = true; st.sy0 = window.scrollY; t.classList.add('drag'); document.body.classList.add('dragging'); navigator.vibrate?.(30); loop(); }, 500);
   });
