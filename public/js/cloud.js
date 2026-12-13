@@ -137,6 +137,12 @@ export async function connect(hello, getName, setName = () => {}) {
       await call('POST', '/api/push', {subscription: sub.toJSON()});
       return true;
     },
+    // Wie geht es Ihnen?
+    checkin: () => call('GET', '/api/checkin'),
+    checkinSet: b => call('PUT', '/api/checkin', b),
+    checkinAnswer: mood => call('POST', '/api/checkin/answer', {mood}),
+    checkinFeed: () => call('GET', '/api/checkin/feed'),
+    checkinOffer: (id, hour) => call('POST', `/api/members/${id}/checkin-offer`, {hour}),
     // Chat
     chatList: () => call('GET', '/api/chat'),
     chatMsgs: (id, after = 0) => call('GET', `/api/chat/${id}${after ? '?after=' + after : ''}`),
@@ -162,7 +168,7 @@ export async function connect(hello, getName, setName = () => {}) {
 
     // Only for the creator: invitations and members
     isAdmin: async () => !!me.admin,
-    async createInvite(name = '') { return (await call('POST', '/api/invites', {name})).code; },
+    async createInvite(name = '', checkin = null) { return (await call('POST', '/api/invites', {name, checkin})).code; },
     async invites() { return (await call('GET', '/api/invites')).map(i => ({code: i.code, name: i.name, used: !!i.used, usedName: i.used_name, expires: new Date(i.expires_at)})); },
     deleteInvite: code => call('DELETE', '/api/invites/' + code),
     members: () => call('GET', '/api/members'),

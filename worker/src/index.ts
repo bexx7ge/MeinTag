@@ -111,6 +111,7 @@ async function register(c: Ctx, body: any, admin: boolean): Promise<Response> {
     st.push(c.env.DB.prepare("insert or ignore into contacts (owner_id, other_id, name, created_at, hidden) select ?, id, name, ?, case when id = ? then 0 else 1 end from members where id <> ?").bind(id, now, inv.by_id, id));
     st.push(c.env.DB.prepare("insert or ignore into contacts (owner_id, other_id, name, created_at, hidden) select id, ?, ?, ?, case when id = ? then 0 else 1 end from members where id <> ?").bind(id, name, now, inv.by_id, id));
   }
+  if (inv?.ci_hour) st.push(c.env.DB.prepare("update members set settings = ? where id = ?").bind(JSON.stringify({ checkinOffer: { hour: inv.ci_hour, by: inv.by_id, byName: inv.by_name } }), id));
   await c.env.DB.batch(st);
   const cookie = await newSession(c, id);
   if (inv) c.ctx.waitUntil((async () => {
@@ -168,7 +169,7 @@ async function getVapid(env: Env): Promise<Vapid> {
   return JSON.parse(again!.value);
 }
 
-type Kind = "pages" | "likes" | "videos" | "reminder" | "streak" | "chat";
+type Kind = "pages" | "likes" | "videos" | "reminder" | "streak" | "chat" | "checkin";
 async function notify(env: Env, uid: string, kind: Kind, title: string, body: string, link: string): Promise<number> {
   try {
     const m = await env.DB.prepare("select settings from members where id = ?").bind(uid).first<{ settings: string }>();
@@ -195,6 +196,23 @@ async function notify(env: Env, uid: string, kind: Kind, title: string, body: st
   } catch (e) { console.warn("notify", String(e)); return 0; }
 }
 
+/** "Wie geht es Ihnen?": morgens erinnern, abends (nur wenn ausdrücklich eingeschaltet) die gewählten Personen benachrichtigen. */
+async function checkinTick(env: Env, day: string, hour: number) {
+  try {
+    const mem = (await env.DB.prepare("select id, name, settings from members where settings like '%\"checkin\"%'").all<{ id: string; name: string; settings: string }>()).results;
+    for (const m of mem) {
+      let c: any; try { c = JSON.parse(m.settings || "{}").checkin; } catch { continue; }
+      if (!c?.on || (c.pauseUntil && String(c.pauseUntil) >= day)) continue;
+      const wantMorning = hour === (c.hour ?? 9), wantNudge = !!c.nudge && hour === (c.nudgeHour ?? 18);
+      if (!wantMorning && !wantNudge) continue;
+      if (await env.DB.prepare("select 1 from checkins where owner_id = ? and day = ?").bind(m.id, day).first()) continue;
+      if (wantMorning) await notify(env, m.id, "checkin", `Guten Morgen, ${m.name}!`, "Wie geht es Ihnen heute? Ein Tipp genügt.", "#wiegehts");
+      if (wantNudge) for (const r of (await env.DB.prepare("select other_id from checkin_recipients where owner_id = ?").bind(m.id).all<{ other_id: string }>()).results)
+        await notify(env, r.other_id, "checkin", `${m.name} hat heute noch nicht geantwortet`, "Vielleicht kurz anrufen?", "#familie");
+    }
+  } catch (e) { console.warn("checkinTick", String(e)); }
+}
+
 /** Nachts: alte Chat-Medien löschen (spart Speicher), sehr alte Chat-Texte ebenfalls. */
 async function chatCleanup(env: Env) {
   try {
@@ -211,7 +229,8 @@ async function chatCleanup(env: Env) {
 async function tick(env: Env) {
   const { day, hour } = berlin();
   const users = (await env.DB.prepare("select distinct m.id, m.streak_count, m.streak_last from push_subscriptions p join members m on m.id = p.user_id").all<{ id: string; streak_count: number; streak_last: string | null }>()).results;
-  if (hour === 3) await chatCleanup(env);
+  if (hour === 3) { await chatCleanup(env); await env.DB.prepare("delete from checkins where day < ?").bind(berlin(new Date(Date.now() - 30 * DAY)).day).run().catch(() => {}); }
+  await checkinTick(env, day, hour);
   if (hour === 9) for (const u of users) {
     if (!(await env.DB.prepare("select 1 from pages where owner_id = ? and day = ?").bind(u.id, day).first()))
       await notify(env, u.id, "reminder", "Guten Morgen!", "Ihre Tagesseite für heute wartet schon auf Sie.", "#heute");
@@ -445,6 +464,54 @@ async function route(c: Ctx): Promise<Response> {
     await env.DB.batch([env.DB.prepare("delete from sessions where user_id = ?").bind(me.id), env.DB.prepare("delete from push_subscriptions where user_id = ?").bind(me.id), env.DB.prepare("delete from members where id = ?").bind(me.id)]);
     return json({ ok: true }, 200, { "Set-Cookie": "mt=; Path=/; HttpOnly; Max-Age=0" });
   }
+  if (p === "/api/checkin" && M === "GET") {
+    const me = need(c), st = JSON.parse(me.settings || "{}");
+    const to = (await env.DB.prepare("select other_id from checkin_recipients where owner_id = ?").bind(me.id).all<{ other_id: string }>()).results.map((r) => r.other_id);
+    const t = await env.DB.prepare("select mood from checkins where owner_id = ? and day = ?").bind(me.id, berlin().day).first<{ mood: number }>();
+    return json({ cfg: { on: false, hour: 9, nudge: false, nudgeHour: 18, pauseUntil: "", ...(st.checkin || {}) }, to, today: t?.mood ?? 0, offer: st.checkinOffer || null });
+  }
+  if (p === "/api/checkin" && M === "PUT") {
+    const me = need(c), b = await bodyJson(req), st = JSON.parse(me.settings || "{}");
+    const cur = { on: false, hour: 9, nudge: false, nudgeHour: 18, pauseUntil: "", ...(st.checkin || {}) };
+    if (typeof b.on === "boolean") cur.on = b.on;
+    if (Number.isInteger(b.hour) && b.hour >= 5 && b.hour <= 22) cur.hour = b.hour;
+    if (typeof b.nudge === "boolean") cur.nudge = b.nudge;
+    if (Number.isInteger(b.nudgeHour) && b.nudgeHour >= 12 && b.nudgeHour <= 22) cur.nudgeHour = b.nudgeHour;
+    if (typeof b.pauseUntil === "string" && (b.pauseUntil === "" || isDay(b.pauseUntil))) cur.pauseUntil = b.pauseUntil;
+    let to: string[] | null = null;
+    if (Array.isArray(b.to)) { const want: string[] = [...new Set<string>(b.to.map((x: unknown) => String(x)))].filter((x) => /^[0-9a-f-]{36}$/.test(x) && x !== me.id).slice(0, 30); to = [];
+      if (want.length) { const ph = want.map(() => "?").join(","); to = (await env.DB.prepare(`select id from members where id in (${ph})`).bind(...want).all<{ id: string }>()).results.map((r) => r.id); } }
+    const stmts: D1PreparedStatement[] = [];
+    if (to) { stmts.push(env.DB.prepare("delete from checkin_recipients where owner_id = ?").bind(me.id)); for (const o of to) stmts.push(env.DB.prepare("insert into checkin_recipients (owner_id, other_id) values (?, ?)").bind(me.id, o)); }
+    const have = to ? to.length : Number((await env.DB.prepare("select count(*) as n from checkin_recipients where owner_id = ?").bind(me.id).first<{ n: number }>())?.n ?? 0);
+    if (!cur.on || !have) cur.nudge = false; // Nachfrage nur mit eingeschalteter Frage und ausgewählten Personen
+    st.checkin = cur; stmts.push(env.DB.prepare("update members set settings = ? where id = ?").bind(JSON.stringify(st), me.id));
+    await env.DB.batch(stmts);
+    return json({ cfg: cur });
+  }
+  if (p === "/api/checkin/answer" && M === "POST") {
+    const me = need(c), b = await bodyJson(req), mood = Number(b.mood); if (![1, 2, 3].includes(mood)) throw bad("bad_request");
+    const day = berlin().day, old = await env.DB.prepare("select mood from checkins where owner_id = ? and day = ?").bind(me.id, day).first<{ mood: number }>();
+    await env.DB.prepare("insert into checkins (owner_id, day, mood, created_at) values (?, ?, ?, ?) on conflict (owner_id, day) do update set mood = excluded.mood, created_at = excluded.created_at").bind(me.id, day, mood, Date.now()).run();
+    if (old?.mood !== mood) c.ctx.waitUntil((async () => {
+      const label = mood === 1 ? "Heute gut 😊" : mood === 2 ? "Heute geht so 😐" : "Heute nicht so gut 😟";
+      for (const r of (await env.DB.prepare("select other_id from checkin_recipients where owner_id = ?").bind(me.id).all<{ other_id: string }>()).results)
+        await notify(env, r.other_id, "checkin", `${me.name}: ${label}`, "", "#familie");
+    })());
+    return json({ ok: true, to: Number((await env.DB.prepare("select count(*) as n from checkin_recipients where owner_id = ?").bind(me.id).first<{ n: number }>())?.n ?? 0) });
+  }
+  if (p === "/api/checkin/feed" && M === "GET") {
+    const me = need(c);
+    return json((await env.DB.prepare("select m.id, m.name, m.avatar, m.avatar_shape as shape, k.mood, k.created_at from checkin_recipients r join members m on m.id = r.owner_id join checkins k on k.owner_id = r.owner_id and k.day = ? where r.other_id = ? order by k.created_at desc").bind(berlin().day, me.id).all()).results);
+  }
+  if ((m = p.match(/^\/api\/members\/([0-9a-f-]{36})\/checkin-offer$/)) && M === "POST") { // Ersteller bereitet die Frage vor, die Person muss selbst zustimmen
+    const me = needAdmin(c), b = await bodyJson(req), hour = Number.isInteger(b.hour) && b.hour >= 5 && b.hour <= 22 ? b.hour : 9;
+    const r = await env.DB.prepare("select settings from members where id = ?").bind(m[1]).first<{ settings: string }>(); if (!r) throw bad("unknown_member", 404);
+    const st = JSON.parse(r.settings || "{}"); if (st.checkin?.on) return json({ ok: true, already: true });
+    st.checkinOffer = { hour, by: me.id, byName: me.name };
+    await env.DB.prepare("update members set settings = ? where id = ?").bind(JSON.stringify(st), m[1]).run();
+    return json({ ok: true });
+  }
   if (p === "/api/pin" && M === "POST") { // eigene PIN festlegen oder ändern (Anmeldename = mein Name, falls noch keiner da ist)
     const me = need(c), b = await bodyJson(req); if (!validPw(b.pw)) throw bad("weak_password");
     const login = me.login_name || await uniqueLogin(env, cleanLogin(me.name)), { salt, hash } = await hashPw(b.pw);
@@ -478,7 +545,7 @@ async function route(c: Ctx): Promise<Response> {
   if (p === "/api/invites" && M === "POST") {
     const me = needAdmin(c), b = await bodyJson(req), now = Date.now();
     let code = ""; do { code = randCode(8); } while (await env.DB.prepare("select 1 from app_invites where code = ?").bind(code).first());
-    await env.DB.prepare("insert into app_invites (code, by_id, by_name, name, created_at, expires_at) values (?, ?, ?, ?, ?, ?)").bind(code, me.id, me.name, cleanName(b.name), now, now + 7 * DAY).run();
+    await env.DB.prepare("insert into app_invites (code, by_id, by_name, name, created_at, expires_at, ci_hour) values (?, ?, ?, ?, ?, ?, ?)").bind(code, me.id, me.name, cleanName(b.name), now, now + 7 * DAY, Number.isInteger(b.checkin) && b.checkin >= 5 && b.checkin <= 22 ? b.checkin : null).run();
     return json({ code });
   }
   if ((m = p.match(/^\/api\/invites\/([A-Z0-9]{8})$/)) && M === "DELETE") {
