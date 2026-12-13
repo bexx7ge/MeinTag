@@ -43,7 +43,10 @@ button{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.tile:hover{transform:none}}
 .th{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--acc);font-size:.9em;padding-right:96px}
 .th svg{width:28px;height:28px;flex:none}
-.ed{position:absolute;top:10px;right:10px;min-height:44px;padding:4px 14px;border-radius:10px;background:var(--btn);color:var(--bink);font-weight:700;font-size:.8em;display:flex;align-items:center;border:2px solid var(--tile)}
+.tools{position:absolute;top:10px;right:10px;display:flex;gap:8px;align-items:center}
+.ed{min-height:44px;padding:4px 14px;border-radius:10px;background:var(--btn);color:var(--bink);font-weight:700;font-size:.8em;display:flex;align-items:center;border:2px solid var(--tile)}
+.rm{min-width:44px;min-height:44px;border-radius:10px;border:2px solid var(--line);background:#fff;color:#b00020;font-weight:700;font-size:1.1em;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.rm:hover,.rm:focus-visible{background:#b00020;color:#fff}
 .big{font:var(--hw) 1.5em/1.15 var(--hf)}
 .mid{font-size:1.15em;font-weight:700;line-height:1.3}
 .soft{color:var(--soft);font-size:.85em}
@@ -69,7 +72,7 @@ video{width:100%;border-radius:calc(var(--rad)*.6);border:2px solid var(--line);
 /* export mode */
 .ex{width:900px;padding:20px;--fs:19px;font-size:19px}
 .ex .grid{grid-template-columns:1fr 1fr}
-.ex .ed,.ex .noex{display:none!important}
+.ex .ed,.ex .noex,.ex .tools{display:none!important}
 .ex .th{padding-right:0}
 .ex .tile:hover{transform:none}
 
