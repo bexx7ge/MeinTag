@@ -13,7 +13,6 @@ const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.
 
 export async function renderSettings(root, {applyLook, swReg}) {
   const cloud = social?.mode === 'cloud';
-  const contacts = cloud ? await social.contacts().catch(() => []) : [];
   const prefs = cloud ? await social.pushPrefs().catch(() => ({})) : {};
   const push = prefs.push || {};
   const admin = cloud ? await social.isAdmin() : false;
@@ -24,15 +23,7 @@ export async function renderSettings(root, {applyLook, swReg}) {
   root.innerHTML = `
   <div class="set"><h2><label for="sName">Ihr Name</label></h2><p>Erscheint oben auf Ihrer Seite und bei Ihrer Familie.</p><input type="text" id="sName" value="${esc(S.name)}" placeholder="z. B. Ilse" maxlength="30"></div>
   <div class="set"><h2>Design</h2><div class="sw">${LOOKS.map(([k,n,c]) => `<button type="button" data-look="${k}" class="${k===S.look?'sel':''}"><div class="s1" style="background:linear-gradient(90deg,${c[0]} 0 50%,${c[1]} 50% 80%,${c[2]} 80%)"></div><div class="s2">${esc(n)}</div></button>`).join('')}</div></div>
-  <div class="set"><h2>Familie verbinden</h2>${cloud ? `
-    <p>Ihr Einladungscode – geben Sie ihn Ihrer Familie:</p><p><span class="code">${esc(social.code())}</span> <button type="button" class="btn2 gr" data-copy>Code kopieren</button></p>
-    <h3><label for="sCode">Code von Familie oder Freunden eintragen</label></h3>
-    <input type="text" id="sCode" placeholder="z. B. K7M2QX" maxlength="8" autocapitalize="characters" autocomplete="off">
-    <h3><label for="sRel">Wer ist das? (optional)</label></h3><input type="text" id="sRel" placeholder="z. B. Tochter, Enkel, Nachbarin" maxlength="30">
-    <div class="up"><button type="button" class="btn2" data-add>Verbinden</button></div>
-    <h3>Verbunden mit</h3>${contacts.length ? `<ul class="clist">${contacts.map(c => `<li><span><b>${esc(c.name)}</b>${c.rel ? ' · ' + esc(c.rel) : ''}</span><button type="button" class="btn2 gr" data-rm="${esc(c.id)}">Trennen</button></li>`).join('')}</ul>` : '<p>Noch niemand.</p>'}`
-    : `<p>Die Familien-Verbindung ist auf diesem Gerät noch nicht eingerichtet. Bis dahin zeigt der Bereich „Familie“ eine Beispiel-Familie. Die Einrichtung macht einmalig die Person, die MeinTag betreut.</p>`}</div>
-  ${admin ? `<div class="set"><h2>Personen zu MeinTag einladen</h2><p>Nur Sie als Ersteller können einladen. Jede Einladung gilt für eine Person und 30 Tage. Wer sie annimmt, ist automatisch mit Ihnen verbunden.</p>
+  ${admin ? `<div class="set"><h2>Personen zu MeinTag einladen</h2><p>Neue Personen kann <b>nur der Ersteller</b> (Sie) einladen. Jede Einladung gilt für eine Person und 30 Tage. Wer sie annimmt, ist automatisch mit Ihnen verbunden.</p>
     <h3><label for="sInvName">Für wen? (optional)</label></h3><input type="text" id="sInvName" placeholder="z. B. Erika" maxlength="30">
     <div class="up"><button type="button" class="btn2" data-invite>Einladung mit QR-Code erstellen</button></div>
     ${invites.length ? `<h3>Ihre Einladungen</h3><ul class="clist">${invites.map(i => `<li><span><b>${esc(i.name || 'Ohne Namen')}</b> · ${i.used ? `angenommen${i.usedName ? ' von ' + esc(i.usedName) : ''}` : (i.expires?.getTime?.() || 0) < Date.now() ? 'abgelaufen' : 'offen bis ' + fmtD(i.expires)}</span>${i.used ? '' : `<span><button type="button" class="btn2 gr" data-showinv="${esc(i.code)}" data-n="${esc(i.name || '')}">QR zeigen</button> <button type="button" class="btn2 gr" data-delinv="${esc(i.code)}">Löschen</button></span>`}</li>`).join('')}</ul>` : ''}</div>` : ''}
@@ -42,7 +33,7 @@ export async function renderSettings(root, {applyLook, swReg}) {
     <p>${perm === 'granted' ? 'Benachrichtigungen sind erlaubt.' : 'Damit Sie sofort sehen, wenn jemand reagiert, braucht MeinTag Ihre Erlaubnis.'}</p>
     ${isIOS() && !standalone() ? '<p class="warn">Auf dem iPhone gehen Benachrichtigungen erst, wenn MeinTag zum Home-Bildschirm hinzugefügt ist (siehe unten).</p>' : ''}
     <div class="up"><button type="button" class="btn2" data-push>${perm === 'granted' ? 'Benachrichtigungen erneut einschalten' : 'Benachrichtigungen einschalten'}</button></div>
-    <div class="ch" data-prefs>${[['pages','Neue Seiten der Familie'],['likes','Herzen, Smileys und Kommentare'],['videos','Video-Antworten'],['reminder','Morgens an meine Seite erinnern'],['streak','Warnen, bevor eine Flamme ausgeht']].map(([k,l]) => `<button type="button" data-pref="${k}" class="${push[k] !== false ? 'sel' : ''}">${push[k] !== false ? '✓ ' : ''}${l}</button>`).join('')}
+    <div class="ch" data-prefs>${[['pages','Neue Seiten der Familie'],['likes','Herzen, Smileys und Kommentare'],['videos','Video-Antworten'],['reminder','Morgens an meine Seite erinnern'],['streak','Warnen, bevor ein Herz verblasst']].map(([k,l]) => `<button type="button" data-pref="${k}" class="${push[k] !== false ? 'sel' : ''}">${push[k] !== false ? '✓ ' : ''}${l}</button>`).join('')}
     <button type="button" data-quiet class="${prefs.quiet !== false ? 'sel' : ''}">${prefs.quiet !== false ? '✓ ' : ''}Nachtruhe 21 bis 8 Uhr</button></div>`
     : '<p>Benachrichtigungen gibt es, sobald die Familien-Verbindung eingerichtet ist.</p>'}</div>
   <div class="set"><h2>MeinTag auf den Home-Bildschirm</h2>${standalone() ? '<p class="ok">MeinTag ist installiert.</p>' : isIOS()
@@ -59,10 +50,6 @@ export async function renderSettings(root, {applyLook, swReg}) {
     try { const n = await restore(f); toast(`${n} Seiten eingespielt`); } catch (err) { toast('Diese Datei ist keine MeinTag-Sicherung.'); } };
   root.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.look) { await applyLook(b.dataset.look); $$('.sw button', root).forEach(x => x.classList.toggle('sel', x === b)); toast('Design geändert'); }
-    if (b.hasAttribute('data-copy')) { try { await navigator.clipboard.writeText(social.code()); toast('Code kopiert'); } catch (err) { toast('Bitte den Code abschreiben: ' + social.code()); } }
-    if (b.hasAttribute('data-add')) { const code = $('#sCode').value; if (!code.trim()) return toast('Bitte zuerst einen Code eintragen.');
-      try { const name = await social.addContact(code, $('#sRel').value.trim()); toast(`Verbunden mit ${name}`); renderSettings(root, {applyLook, swReg}); } catch (err) { toast(err.message || 'Verbinden hat nicht geklappt.'); } }
-    if (b.dataset.rm) { await social.removeContact(b.dataset.rm); toast('Getrennt'); renderSettings(root, {applyLook, swReg}); }
     if (b.hasAttribute('data-push')) { try { await social.enablePush(await swReg()); toast('Benachrichtigungen sind eingeschaltet'); renderSettings(root, {applyLook, swReg}); } catch (err) { toast(err.message || 'Das hat nicht geklappt.'); } }
     if (b.dataset.pref) { push[b.dataset.pref] = push[b.dataset.pref] === false; await social.setPushPrefs({push}); renderSettings(root, {applyLook, swReg}); }
     if (b.hasAttribute('data-quiet')) { await social.setPushPrefs({quiet: prefs.quiet === false, quietFrom: 21, quietTo: 8, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin'}); renderSettings(root, {applyLook, swReg}); }
@@ -105,7 +92,6 @@ async function showInvite(code, name) {
       <button type="button" class="btn2 gr" data-share>Teilen</button><button type="button" class="btn2 gr" data-copy>Link kopieren</button><button type="button" class="btn2 gr" data-img>QR-Code als Bild</button></div>`);
   dlg.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
     if (b.hasAttribute('data-close')) closeDlg();
-    if (b.hasAttribute('data-copy')) { try { await navigator.clipboard.writeText(text); toast('Text mit Link kopiert'); } catch (err) { toast(link); } }
     if (b.hasAttribute('data-share')) { try { await navigator.share({title: 'Einladung zu MeinTag', text}); } catch (err) { if (err?.name !== 'AbortError') { try { await navigator.clipboard.writeText(text); toast('Text mit Link kopiert'); } catch (e2) { toast(link); } } } }
     if (b.hasAttribute('data-img')) { const blob = await inviteCard(qr, code, name); if (!(await shareFile(blob, `meintag-einladung-${code}.png`, 'Einladung zu MeinTag'))) saveFile(blob, `meintag-einladung-${code}.png`); }
   };

@@ -7,9 +7,10 @@ import {initPage, renderPage, setDay, setLook} from './page.js';
 import {demoSocial, setSocial, social, renderFamily} from './social.js';
 import {initCalendar, renderCalendar} from './calendar.js';
 import {renderSettings} from './settings.js';
+import {renderFriends} from './friends.js';
 
 const SIZES = [['Normal','18px'],['Groß','21px'],['Sehr groß','25px']];
-const VIEWS = {heute:'#vHeute', familie:'#vFam', kalender:'#vCal', einstellungen:'#vSet'};
+const VIEWS = {heute:'#vHeute', familie:'#vFam', freunde:'#vFr', kalender:'#vCal', einstellungen:'#vSet'};
 let swRegP = null;
 
 function applySize() { document.documentElement.style.setProperty('--fs', SIZES[S.size][1]); $('#sizeL').textContent = SIZES[S.size][0]; }
@@ -25,11 +26,12 @@ async function show(view) {
   window.scrollTo(0, 0);
   if (view === 'heute') await renderPage();
   if (view === 'familie') await renderFamily($('#vFam'), todayK());
+  if (view === 'freunde') await renderFriends($('#vFr'));
   if (view === 'kalender') await renderCalendar($('#vCal'));
   if (view === 'einstellungen') await renderSettings($('#vSet'), {applyLook, swReg: () => swRegP});
   updateFlame();
 }
-async function updateFlame() { try { const f = await social.streak(); $('#navFlame').innerHTML = `<span class="flame ${f.s==='off'?'off':''}">${FLAME}</span>`; $('#navFlame').title = `Flamme: ${f.n} Tage`; } catch (e) {} }
+async function updateFlame() { try { const f = await social.streak(); $('#navFlame').innerHTML = `<span class="flame ${f.s==='off'?'off':''}">${FLAME}</span>`; $('#navFlame').title = `Herz: ${f.n} Tage`; } catch (e) {} }
 
 async function boot() {
   await loadSettings(); applySize(); $('#app').dataset.look = S.look;
@@ -41,7 +43,7 @@ async function boot() {
   // Is the MeinTag server there? (Only when the app is opened from the published address.)
   const hello = await fetch('/api/hello', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => 'offline');
   if (hello && hello !== 'offline' && hello.app === 'meintag' || (hello === 'offline' && await db.get('kv', 'cloud').catch(() => false))) {
-    try { const {connect} = await import('./cloud.js'); const c = await connect(hello, () => S.name, n => { S.name = n; saveSettings(); }); setSocial(c); onDaySaved((day, rec) => c.syncDay(day, rec)); }
+    try { const {connect} = await import('./cloud.js'); const c = await connect(hello, () => S.name, n => { S.name = n; saveSettings(); }); setSocial(c); onDaySaved((day, rec) => { if (rec.published) c.syncDay(day, rec); }); }
     catch (e) { console.warn(e); toast('Familie gerade nicht erreichbar – MeinTag läuft trotzdem.'); }
   }
   initPage();

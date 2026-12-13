@@ -9,9 +9,9 @@ import {recordVideo} from './media.js';
 export const EMOJI = ['❤️','😀','😂','😍','👏','🙏','😮','😢','🎉','🌸'];
 export const QUICK = ['Wunderschön!','Lecker!','Liebe Grüße zurück!','Das Lied mag ich auch!','Hab dich lieb!','Gute Besserung!'];
 export const MILES = [[3,'3 Tage'],[7,'1 Woche'],[30,'1 Monat'],[100,'100 Tage'],[365,'1 Jahr']];
-export const VMAX = 23;
+export const VMAX = 10;
 
-/** Flame state from {n, last}: ok (fed today), warn (fed yesterday, still burning), off. */
+/** Heart state from {n, last}: ok (fed today), warn (fed yesterday, still glowing), off. */
 export const fstate = o => { const t = todayK(); if (!o) return {n:0, s:'off'}; if (o.last===t) return {n:o.n, s:'ok'}; if (o.last===shiftK(t,-1)) return {n:o.n, s:'warn'}; return {n:0, s:'off'}; };
 export const bump = o => { const t = todayK(); if (o.last===t) return false; o.n = o.last===shiftK(t,-1) ? o.n+1 : 1; o.last = t; return true; };
 
@@ -36,7 +36,7 @@ export function demoSocial(getName) {
     if (owner === 'sabine') { out.emojis['❤️'] = ['Lukas']; out.comments.push({name:'Lukas', text:'Bin dabei!'}); }
     return out; };
   const touch = async fid => { await load(); const a = bump(st.f[fid]), b = bump(st.me); await keep();
-    if (b) toast(`Ihre Flamme brennt: ${st.me.n} ${st.me.n===1?'Tag':'Tage'} in Folge!`); else if (a) toast(`Flamme mit ${FRIENDS.find(f => f.id===fid).name}: ${st.f[fid].n}`); };
+    if (b) toast(`Ihr Herz leuchtet: ${st.me.n} ${st.me.n===1?'Tag':'Tage'} in Folge!`); else if (a) toast(`Herz mit ${FRIENDS.find(f => f.id===fid).name}: ${st.f[fid].n}`); };
   return {
     mode:'demo',
     myPageId: day => `me_${day}`,
@@ -68,7 +68,7 @@ export async function reactBox(pageId, el, {own = false} = {}) {
     ${can ? `<div class="r emo" role="group" aria-label="Reagieren">${EMOJI.map(e => `<button type="button" class="emob ${r.my===e?'on':''}" data-emo="${e}" aria-label="Mit ${e} reagieren">${e}</button>`).join('')}</div>` : ''}
     ${r.videos.length ? `<div class="vids">${r.videos.map((v,i) => `<button type="button" class="vrep" data-play="${i}"><span class="vth" style="${v.thumb?`background-image:url('${esc(v.thumb)}')`:''}"><span class="vbadge">▶ Video</span></span><span><b>${esc(v.name)}</b><br>${Math.round(v.dur||0)} Sekunden</span></button>`).join('')}</div>` : ''}
     ${r.comments.length ? `<ul class="cms">${r.comments.map(c => `<li><b>${esc(c.name)}:</b> ${esc(c.text)}</li>`).join('')}</ul>` : ''}
-    ${can || own ? `<div class="r">${QUICK.map(q => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+    ${can ? `<div class="r">${QUICK.map(q => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
     <form class="cm"><input type="text" aria-label="Kommentar schreiben" placeholder="Kommentar schreiben …" maxlength="300"><button type="submit">Senden</button></form>
     <button type="button" class="vbtn" data-vrec>${ico('film')} Mit Video antworten (bis ${VMAX} Sek.)</button>` : ''}`;
   el.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
@@ -83,16 +83,16 @@ export async function reactBox(pageId, el, {own = false} = {}) {
 /* ---------- Family view ---------- */
 export async function renderFamily(root, day) {
   const me = await social.streak();
-  const msg = me.s==='ok' ? 'Prima! Ihre Flamme hat heute schon Nahrung bekommen.' : me.s==='warn' ? 'Heute noch eine Seite liken, kommentieren oder mit Smiley versehen – sonst geht Ihre Flamme aus.' : 'Reagieren Sie heute auf eine Seite, dann entzünden Sie eine neue Flamme.';
+  const msg = me.s==='ok' ? 'Prima! Ihr Herz hat heute schon Zuwendung bekommen.' : me.s==='warn' ? 'Heute noch eine Seite liken, kommentieren oder mit Smiley versehen – sonst verblasst Ihr Herz.' : 'Reagieren Sie heute auf eine Seite, dann bekommen Sie ein neues Herz.';
   const feed = await social.feed(day);
-  root.innerHTML = `<div class="streak"><div class="bigf ${me.s==='off'?'flame off':''}">${FLAME}</div><div class="grow"><div class="num">${me.n} ${me.n===1?'Tag':'Tage'}</div><div class="mid">Ihre Flammen-Serie</div><div>${msg}</div></div><div class="ms">${MILES.map(([n,l]) => `<span class="${me.n>=n?'got':''}">${l}</span>`).join('')}</div></div>
+  root.innerHTML = `<div class="streak"><div class="bigf ${me.s==='off'?'flame off':''}">${FLAME}</div><div class="grow"><div class="num">${me.n} ${me.n===1?'Tag':'Tage'}</div><div class="mid">Ihre Herz-Serie</div><div>${msg}</div></div><div class="ms">${MILES.map(([n,l]) => `<span class="${me.n>=n?'got':''}">${l}</span>`).join('')}</div></div>
     <div class="days"><button type="button" class="b" data-fd="-1">◀ Vortag</button><b class="dlabel">${esc(fmtLong(day))}</b><button type="button" class="b" data-fd="1" ${day>=todayK()?'disabled':''}>Folgetag ▶</button></div>
-    ${feed.length ? '' : `<div class="empty"><p class="big">Noch niemand verbunden.</p><p>Unter <b>Einstellungen → Familie verbinden</b> finden Sie Ihren Einladungscode. Geben Sie ihn Ihrer Familie, oder tragen Sie deren Code ein.</p></div>`}
-    ${feed.map((p, i) => `<section class="fr" data-look="${esc(p.look||'klassik')}" data-i="${i}"><div class="hd"><div class="in"><h2>${esc(p.name)}</h2><span class="dt">${esc(p.rel||'')}${p.flame?` <span class="flame ${p.flame.s==='off'?'off':''}" title="Flamme">${FLAME}${p.flame.n}</span>`:''}</span></div></div>
+    ${feed.length ? '' : `<div class="empty"><p class="big">Noch niemand verbunden.</p><p>Im Reiter <b>Freunde &amp; Familie</b> finden Sie Ihren Familien-Code und können sich verbinden.</p></div>`}
+    ${feed.map((p, i) => `<section class="fr" data-look="${esc(p.look||'klassik')}" data-i="${i}"><div class="hd"><div class="in"><h2>${esc(p.name)}</h2><span class="dt">${esc(p.rel||'')}${p.flame?` <span class="flame ${p.flame.s==='off'?'off':''}" title="Herz">${FLAME}${p.flame.n}</span>`:''}</span></div></div>
       ${p.slots ? `<div class="grid">${p.slots.map((s, j) => tileHTML(s, j, ctxFor(day, id => p.media[id] || '', {live:true}), false)).join('')}</div>` : `<p class="empty">${esc(p.name)} hat für diesen Tag noch keine Seite.</p>`}
-      ${p.slots && p.flame?.s==='warn' ? `<div class="warn">Die Flamme mit ${esc(p.name)} geht heute aus, wenn Sie nicht reagieren.</div>` : ''}
+      ${p.slots && p.flame?.s==='warn' ? `<div class="warn">Das Herz mit ${esc(p.name)} verblasst heute, wenn Sie nicht reagieren.</div>` : ''}
       ${p.slots ? `<div class="acts" data-rx="${esc(p.pageId)}"></div>` : ''}</section>`).join('')}
-    ${social.mode==='demo' ? '<p class="note">Beispiel-Familie: So sieht es aus, sobald Ihre Familie verbunden ist (Einstellungen → Familie verbinden).</p>' : ''}`;
+    ${social.mode==='demo' ? '<p class="note">Beispiel-Familie: So sieht es aus, sobald Ihre Familie verbunden ist (Reiter Freunde &amp; Familie).</p>' : ''}`;
   // seed shift so sample pages differ from each other
   feed.forEach((p, i) => { if (p.seedShift && p.slots) { const c = ctxFor(day, id => p.media[id] || '', {live:true}); c.seed += p.seedShift; $(`.fr[data-i="${i}"] .grid`, root).innerHTML = p.slots.map((s, j) => tileHTML(s, j, c, false)).join(''); } });
   $$('[data-rx]', root).forEach(el => reactBox(el.dataset.rx, el));

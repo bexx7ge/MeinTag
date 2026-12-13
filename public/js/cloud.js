@@ -63,11 +63,12 @@ export async function connect(hello, getName, setName = () => {}) {
     try {
       const media = {}; for (const id of mediaIds(rec.slots)) { const p = await upload(id); if (p) media[id] = p; }
       await call('PUT', '/api/pages/' + day, {look: rec.look || 'klassik', slots: JSON.parse(JSON.stringify(rec.slots)), media});
-    } catch (e) { console.warn('sync', e); }
+      return true;
+    } catch (e) { console.warn('sync', e); return false; }
   }
 
   const local = (await db.get('kv', 'cloudStreak')) || {n: 0, last: ''};
-  async function fed() { if (bump(local)) { await db.put('kv', 'cloudStreak', local); toast(`Ihre Flamme brennt: ${local.n} ${local.n === 1 ? 'Tag' : 'Tage'} in Folge!`); } }
+  async function fed() { if (bump(local)) { await db.put('kv', 'cloudStreak', local); toast(`Ihr Herz leuchtet: ${local.n} ${local.n === 1 ? 'Tag' : 'Tage'} in Folge!`); } }
   const errText = {code_unknown: 'Diesen Code gibt es nicht. Bitte noch einmal prüfen.', own_code: 'Das ist Ihr eigener Code.'};
   const mapMedia = m => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => [k, mediaUrl(v)]));
 
@@ -79,6 +80,8 @@ export async function connect(hello, getName, setName = () => {}) {
     canReact: pageId => !pageId.startsWith(uid + '_'),
     async addContact(code, rel = '') { try { return (await call('POST', '/api/contacts', {code, rel})).name || 'Familie'; } catch (e) { throw new Error(errText[e.code] || 'Verbinden hat nicht geklappt.'); } },
     removeContact: id => call('DELETE', '/api/contacts/' + id),
+    /** Whether this person may see my pages. */
+    setVisible: (id, visible) => call('PATCH', '/api/contacts/' + id, {hidden: !visible}),
     async streak() {
       try { const s = (await call('GET', '/api/me')).me.streak; if ((s.last || '') >= (local.last || '')) return fstate({n: s.n, last: s.last}); } catch (e) {}
       return fstate(local);
@@ -109,7 +112,7 @@ export async function connect(hello, getName, setName = () => {}) {
     async videoReply(pageId, v) {
       const vid = await db.putMedia(v.blob), th = v.thumb ? await db.putMedia(v.thumb) : null;
       const path = await upload(vid, 'replies'), thumb = th ? await upload(th, 'replies') : '';
-      await call('POST', `/api/pages/${pageId}/videos`, {path, thumb, dur: Math.min(23, Math.round(v.dur || 0))}); await fed();
+      await call('POST', `/api/pages/${pageId}/videos`, {path, thumb, dur: Math.min(10, Math.round(v.dur || 0))}); await fed();
     },
     /** Turns on Web Push for this browser (standard Push API, no Google account needed). */
     async enablePush(swReg) {

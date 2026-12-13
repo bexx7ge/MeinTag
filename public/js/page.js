@@ -3,11 +3,11 @@ import {$, esc, toast, todayK, shiftK, fmtLong, openDlg, closeDlg, dlgTop, saveF
 import {ctxFor, tileHTML, T} from './tiles.js';
 import * as db from './db.js';
 import {S, getDay, saveDay} from './store.js';
-import {editTile, addTile} from './editor.js';
+import {editTile, addTile, customize} from './editor.js';
 import {social, reactBox} from './social.js';
 import {filmPic} from './content.js';
 
-let cur = todayK(), rec = null;
+let cur = todayK(), rec = null, noClickUntil = 0;
 export const currentDay = () => cur;
 export function setDay(k) { cur = k; }
 
@@ -24,18 +24,66 @@ export async function renderPage() {
   $('#grid').innerHTML = rec.slots.map((s, i) => tileHTML(s, i, c, true)).join('');
   const own = $('#ownRx');
   if (social) reactBox(social.myPageId(cur), own, {own:true});
+  renderPubBar();
+}
+/** Family only sees a page after "veröffentlichen"; afterwards changes are passed on automatically. */
+function renderPubBar() {
+  const bar = $('#pubBar'); if (!bar) return;
+  if (social?.mode !== 'cloud' || cur > todayK()) { bar.innerHTML = ''; return; }
+  bar.innerHTML = rec.published
+    ? `<div class="pub done"><p class="ok">✓ Diese Seite ist für Ihre Familie sichtbar. Änderungen werden automatisch übernommen.</p></div>`
+    : `<div class="pub"><p><b>Noch ein Entwurf.</b> Ihre Familie sieht die Seite erst, wenn Sie sie veröffentlichen. Dann bekommt sie auch eine Nachricht.</p><button type="button" class="btn2 big" data-pub>Jetzt für die Familie veröffentlichen</button></div>`;
+}
+async function publish(btn) {
+  btn.disabled = true; btn.textContent = 'Wird veröffentlicht … bitte warten';
+  const ok = await social.syncDay(cur, rec);
+  if (!ok) { btn.disabled = false; btn.textContent = 'Jetzt für die Familie veröffentlichen'; return toast('Das hat nicht geklappt. Bitte Internet prüfen und noch einmal versuchen.'); }
+  rec.published = true; await db.put('days', cur, rec); renderPubBar();
+  toast('Veröffentlicht – Ihre Familie bekommt eine Nachricht');
 }
 const save = async () => { await saveDay(cur, rec); await renderPage(); };
 
 export function initPage() {
-  $('#grid').addEventListener('click', e => { const rm = e.target.closest('.rm'); if (rm) { e.stopPropagation(); return removeTile(+rm.dataset.rm); } if (e.target.closest('a,video')) return; const t = e.target.closest('.tile'); if (t) editTile(cur, rec, +t.dataset.i, save); });
+  $('#grid').addEventListener('click', e => { if (Date.now() < noClickUntil) { e.preventDefault(); e.stopPropagation(); return; } const rm = e.target.closest('.rm'); if (rm) { e.stopPropagation(); return removeTile(+rm.dataset.rm); } if (e.target.closest('a,video')) return; const t = e.target.closest('.tile'); if (t) editTile(cur, rec, +t.dataset.i, save); });
   $('#grid').addEventListener('keydown', e => { if (e.target.closest('.rm')) return; if ((e.key==='Enter'||e.key===' ') && e.target.classList.contains('tile')) { e.preventDefault(); editTile(cur, rec, +e.target.dataset.i, save); } });
   $('#bAdd').addEventListener('click', () => addTile(rec, save));
+  $('#bCustom').addEventListener('click', () => customize(rec, save));
+  $('#pubBar').addEventListener('click', e => { const b = e.target.closest('[data-pub]'); if (b) publish(b); });
+  enableDrag($('#grid'));
   $('#bPrev').addEventListener('click', () => { cur = shiftK(cur, -1); renderPage(); });
   $('#bNext').addEventListener('click', () => { cur = shiftK(cur, 1); renderPage(); });
   $('#bToday').addEventListener('click', () => { cur = todayK(); renderPage(); });
   $('#bShare').addEventListener('click', exportImage);
 }
+/** Long press on a tile, then drag it to another place (touch and mouse). */
+function enableDrag(grid) {
+  let st = null, raf = 0;
+  const target = () => { const r = st.el.getBoundingClientRect();
+    return [...grid.children].find(t => { if (t === st.el) return false; const b = t.getBoundingClientRect(); return st.x >= b.left && st.x <= b.right && st.y >= b.top && st.y <= b.bottom; }) || null; };
+  const paint = () => { if (!st?.active) return;
+    st.el.style.transform = `translate(${st.x - st.x0}px, ${st.y - st.y0 + (window.scrollY - st.sy0)}px)`;
+    const t = target(); if (t !== st.over) { st.over?.classList.remove('drop'); st.over = t; t?.classList.add('drop'); } };
+  const loop = () => { if (!st?.active) return; const h = innerHeight;
+    if (st.y < 100) scrollBy(0, -16); else if (st.y > h - 170) scrollBy(0, 16);
+    paint(); raf = requestAnimationFrame(loop); };
+  const end = async cancel => { if (!st) return; clearTimeout(st.timer); cancelAnimationFrame(raf);
+    const s = st; st = null; if (!s.active) return;
+    s.el.classList.remove('drag'); s.el.style.transform = ''; s.over?.classList.remove('drop'); document.body.classList.remove('dragging');
+    noClickUntil = Date.now() + 500;
+    const to = s.over ? +s.over.dataset.i : -1;
+    if (!cancel && to >= 0 && to !== s.i) { rec.slots.splice(to, 0, rec.slots.splice(s.i, 1)[0]); await save(); toast('Kachel verschoben'); } };
+  grid.addEventListener('pointerdown', e => {
+    if (e.button > 0 || st) return; const t = e.target.closest('.tile'); if (!t || e.target.closest('a,button,video,input,.tools')) return;
+    st = {el: t, i: +t.dataset.i, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, sy0: window.scrollY, active: false, over: null};
+    st.timer = setTimeout(() => { if (!st) return; st.active = true; st.sy0 = window.scrollY; t.classList.add('drag'); document.body.classList.add('dragging'); navigator.vibrate?.(30); loop(); }, 500);
+  });
+  addEventListener('pointermove', e => { if (!st) return; st.x = e.clientX; st.y = e.clientY;
+    if (!st.active && Math.hypot(st.x - st.x0, st.y - st.y0) > 10) { clearTimeout(st.timer); st = null; } });
+  addEventListener('pointerup', () => end(false)); addEventListener('pointercancel', () => end(true));
+  addEventListener('touchmove', e => { if (st?.active) e.preventDefault(); }, {passive: false});
+  grid.addEventListener('contextmenu', e => { if (e.target.closest('.tile')) e.preventDefault(); });
+}
+
 /** Takes a tile off today's page after a short question. It can be added again with "+ Weitere Kachel". */
 function removeTile(i) {
   const slot = rec.slots[i]; if (!slot) return; const name = T[slot.type]?.n || 'Kachel';

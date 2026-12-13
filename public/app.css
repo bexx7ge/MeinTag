@@ -23,7 +23,7 @@ button{cursor:pointer}
 .b{min-height:56px;padding:8px 18px;border-radius:12px;border:3px solid #fff;background:#111;color:#fff;font-weight:700;display:inline-flex;align-items:center;gap:8px}
 .b.hi{background:#ffbf00;color:#111;border-color:#ffbf00}
 .b svg{width:26px;height:26px;flex:none}
-.wrap{max-width:1240px;margin:0 auto;padding:18px max(16px,3vw) 40px}
+.wrap{max-width:1240px;margin:0 auto;padding:18px max(16px,3vw) calc(120px + env(safe-area-inset-bottom,0px))}
 .days{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-bottom:16px}
 .days .b{background:var(--btn);color:var(--bink);border-color:var(--btn)}
 .days .b[disabled]{opacity:.4;cursor:default}
@@ -174,7 +174,7 @@ body{background:#111}
 .app{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 .bar{padding-top:max(10px,env(safe-area-inset-top,0px))}
 .bar h1.brand{margin:0;font-size:1.15em;color:#ffbf00;margin-right:6px}
-.nav{position:fixed;left:0;right:0;bottom:0;z-index:15;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#111;border-top:3px solid #ffbf00;padding-bottom:env(safe-area-inset-bottom,0px)}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:15;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#111;border-top:3px solid #ffbf00;padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav button{min-height:76px;background:none;border:0;color:#fff;font-weight:700;font-size:.8em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 2px}
 .nav button svg{width:32px;height:32px}
 .nav button.sel{background:#ffbf00;color:#111}
@@ -216,7 +216,7 @@ body{background:#111}
 .ydots{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:6px}
 .ydots i{display:block;aspect-ratio:1;border-radius:50%;background:transparent}
 .ydots i.off{background:#8884}.ydots i.on{background:var(--acc)}
-.sumbar{margin-top:14px;background:var(--tile);color:var(--tink);border:var(--bw) solid var(--line);border-radius:var(--rad);padding:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.sumbar{margin:0 0 14px;background:var(--tile);color:var(--tink);border:var(--bw) solid var(--line);border-radius:var(--rad);padding:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .sumbar p{margin:0}
 .ch.two{grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr))}
 .ch.two button{min-height:110px}
@@ -272,3 +272,26 @@ body.gated{overflow:hidden}
 .qr{background:#fff;padding:10px;border-radius:12px;max-width:340px;margin:8px auto}.qr svg{display:block;width:100%;height:auto}
 .center{text-align:center;justify-content:center}
 a.btn2{text-decoration:none}
+
+/* Entwurf/Veröffentlichen, Kacheln anpassen, Verschieben, Fotobuch */
+.pub{background:#fff3cd;color:#3d2e00;border:3px solid #c99a00;border-radius:16px;padding:12px 14px;margin-bottom:14px}
+.pub p{margin:0 0 10px}
+.pub.done{background:#e6f4ea;border-color:#1d6b3a}.pub.done p{margin:0}
+.btn2.big{font-size:1.1em;min-height:64px;width:100%;justify-content:center}
+.tipbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.tipbar .soft{flex:1;min-width:200px;color:inherit}
+.tile{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tile.drag{z-index:30;opacity:.92;box-shadow:0 14px 30px rgba(0,0,0,.45);transform-origin:center;scale:1.03;pointer-events:none;cursor:grabbing}
+.tile.drop{outline:5px dashed #ffbf00;outline-offset:3px}
+body.dragging{cursor:grabbing;-webkit-user-select:none;user-select:none}
+.fr .tile{-webkit-user-select:auto;user-select:auto}
+.clist li .up{flex-wrap:nowrap}
+.clist li .up .btn2{min-height:48px;padding:6px 12px}
+.btn2.ok2{background:#1d6b3a;min-width:84px;justify-content:center}
+.btn2.rd{min-width:84px;justify-content:center}
+
+.nav button{font-size:.74em;line-height:1.1;padding-left:2px;padding-right:2px;text-align:center}
+.nav button svg{flex:none}
+.frl .who{width:48px;height:48px;border-radius:50%;background:var(--btn);color:var(--bink);font-weight:700;font-size:1.3em;display:flex;align-items:center;justify-content:center;flex:none}
+.frl li{flex-wrap:wrap}.frl .row{display:flex;gap:10px;align-items:center;flex:1;min-width:200px}
+.nav button{hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere;min-width:0}

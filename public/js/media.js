@@ -128,7 +128,7 @@ function recorder(stream) {
 
 /* ---------- Short video message (video reply), max `max` seconds ---------- */
 /** Opens the recorder. Resolves with {blob, thumb, dur} or null when cancelled. */
-export function recordVideo(max = 23, title = 'Video-Antwort aufnehmen') {
+export function recordVideo(max = 10, title = 'Video-Antwort aufnehmen') {
   return new Promise(resolve => {
     let stream = null, rec = null, timer = null, result = null, left = max, again = false;
     const stopAll = () => { clearInterval(timer); try { rec?.state === 'recording' && rec.stop(); } catch (e) {} stream?.getTracks().forEach(t => t.stop()); stream = null; };

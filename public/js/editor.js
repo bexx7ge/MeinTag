@@ -31,7 +31,6 @@ export async function editTile(day, rec, i, save) {
     return '';
   }).join('');
   const dlg = openDlg(`${dlgTop(t.n, 'Änderungen werden sofort übernommen.')}${fields}
-    <h3>Andere Kachel an diese Stelle setzen</h3>${typeGrid(s.type)}
     <div class="foot"><button type="button" class="btn2 gr" data-reset>Auf Vorschlag zurücksetzen</button>${i>=10?'<button type="button" class="btn2 rd" data-remove>Kachel entfernen</button>':''}<button type="button" class="btn2" data-close>Fertig</button></div>`);
   const again = async () => { await save(); editTile(day, rec, i, save); };
   dlg.onclick = async e => {
@@ -41,7 +40,6 @@ export async function editTile(day, rec, i, save) {
     if (grp && b.dataset.v != null) { s.data[grp.dataset.k] = +b.dataset.v; if (grp.classList.contains('list')) { delete s.data.own; return again(); } $$('button', grp).forEach(x => x.classList.toggle('sel', x===b)); return save(); }
     if (b.hasAttribute('data-rand')) { const f = t.f.find(x => x.t==='quote'); let r; do { r = Math.floor(Math.random()*f.opts.length); } while (r === v.pick && f.opts.length > 1); s.data.pick = r; delete s.data.own; toast('Neuer Spruch'); return again(); }
     if (b.hasAttribute('data-today')) { delete s.data.pick; delete s.data.own; return again(); }
-    if (b.dataset.type) { if (b.dataset.type !== s.type) { s.type = b.dataset.type; s.data = {}; return again(); } return; }
     if (b.dataset.clear) { delete s.data[b.dataset.clear]; if (b.dataset.clear==='vid') { delete s.data.thumb; delete s.data.orig; delete s.data.ovset; } return again(); }
     if (b.dataset.del != null || b.dataset.front != null) { const imgs = v.imgs.slice(); if (b.dataset.del != null) imgs.splice(+b.dataset.del, 1); else imgs.unshift(imgs.splice(+b.dataset.front, 1)[0]); s.data.imgs = imgs; return again(); }
     if (b.dataset.lay != null) { s.data.lay = +b.dataset.lay; $$('[data-lay]', dlg).forEach(x => x.classList.toggle('sel', x===b)); return save(); }
@@ -71,6 +69,22 @@ export async function editTile(day, rec, i, save) {
     } catch (err) { toast('Die Datei ließ sich nicht öffnen.'); return; }
     again();
   };
+}
+
+/** One place to rearrange the page: move tiles up/down or swap a tile for another kind. */
+export function customize(rec, save) {
+  let swap = -1;
+  const list = () => `${dlgTop('Kacheln anpassen', 'Einfacher geht es direkt auf der Seite: eine Kachel länger gedrückt halten und verschieben, mit ✕ entfernen, mit „+ Weitere Kachel“ hinzufügen.')}
+    <ul class="clist">${rec.slots.map((s, i) => `<li><span><b>${esc(T[s.type]?.n || s.type)}</b></span><span class="up"><button type="button" class="btn2 gr" data-up="${i}" ${i ? '' : 'disabled'} aria-label="nach oben">▲</button><button type="button" class="btn2 gr" data-down="${i}" ${i < rec.slots.length-1 ? '' : 'disabled'} aria-label="nach unten">▼</button><button type="button" class="btn2 gr" data-swap="${i}">Austauschen</button></span></li>`).join('')}</ul>
+    <div class="foot"><button type="button" class="btn2" data-close>Fertig</button></div>`;
+  const dlg = openDlg(list());
+  const move = async (i, j) => { rec.slots.splice(j, 0, rec.slots.splice(i, 1)[0]); await save(); dlg.innerHTML = list(); };
+  dlg.onclick = async e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (b.hasAttribute('data-close')) return closeDlg();
+    if (b.dataset.up != null) return move(+b.dataset.up, +b.dataset.up - 1);
+    if (b.dataset.down != null) return move(+b.dataset.down, +b.dataset.down + 1);
+    if (b.dataset.swap != null) { swap = +b.dataset.swap; dlg.innerHTML = `${dlgTop('Wodurch ersetzen?', 'Die Kachel „' + (T[rec.slots[swap].type]?.n || '') + '“ wird ausgetauscht.')}${typeGrid('')}<div class="foot"><button type="button" class="btn2 gr" data-back>Zurück</button></div>`; return; }
+    if (b.hasAttribute('data-back')) { dlg.innerHTML = list(); return; }
+    if (b.dataset.type && swap >= 0) { rec.slots[swap] = {type: b.dataset.type, data: {}}; swap = -1; await save(); dlg.innerHTML = list(); toast('Kachel ausgetauscht'); } };
 }
 
 export function addTile(rec, save) {

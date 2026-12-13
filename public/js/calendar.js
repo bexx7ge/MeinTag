@@ -62,8 +62,8 @@ export async function renderCalendar(root = $('#vCal')) {
     <div class="seg" role="tablist">${[['tag','Tag'],['woche','Woche'],['monat','Monat'],['jahr','Jahr']].map(([k,l]) => `<button type="button" role="tab" class="${V.mode===k?'sel':''}" data-mode="${k}">${l}</button>`).join('')}</div>
     <div class="search"><label for="calDate">Datum suchen</label><input type="date" id="calDate" value="${V.at}"><button type="button" class="btn2 gr" data-today>Heute</button></div>
     <div class="days"><button type="button" class="b" data-step="-1" aria-label="Zurück">◀</button><h2 class="ctitle">${esc(title())}</h2><button type="button" class="b" data-step="1" aria-label="Weiter">▶</button></div>
-    ${body}
-    ${V.mode !== 'tag' ? `<div class="sumbar"><p><b>${recs.length}</b> ${recs.length===1?'Seite':'Seiten'} in diesem Zeitraum.</p>${recs.length ? '<button type="button" class="btn2" data-sum>Schöne Zusammenfassung erstellen</button>' : ''}</div>` : ''}`;
+    ${V.mode !== 'tag' ? `<div class="sumbar"><p><b>${recs.length}</b> ${recs.length===1?'Seite':'Seiten'} ${V.mode==='woche'?'in dieser Woche':V.mode==='monat'?'in diesem Monat':'in diesem Jahr'}.</p>${recs.length ? `<button type="button" class="btn2 big" data-sum>📖 Fotobuch ${V.mode==='woche'?'der Woche':V.mode==='monat'?'des Monats':'des Jahres'} erstellen</button>` : '<p class="soft">Sobald Seiten da sind, können Sie hier ein Fotobuch als PDF oder Bild erstellen.</p>'}</div>` : ''}
+    ${body}`;
   if (V.mode === 'tag' && by[V.at] && social) reactBox(social.myPageId(V.at), $('#calRx', root), {own:true});
   root.onclick = e => { const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.mode) { V.mode = b.dataset.mode; return renderCalendar(root); }

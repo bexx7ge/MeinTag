@@ -109,12 +109,13 @@ const needAdmin = (c: Ctx): Member => { const m = need(c); if (!m.admin) throw b
 const ownerOf = (pageId: string) => pageId.split("_")[0];
 async function canSee(env: Env, me: Member, owner: string) {
   if (me.id === owner) return true;
-  return !!(await env.DB.prepare("select 1 from contacts where owner_id = ? and other_id = ?").bind(owner, me.id).first());
+  const r = await env.DB.prepare("select hidden from contacts where owner_id = ? and other_id = ?").bind(owner, me.id).first<{ hidden: number }>();
+  return !!r && !r.hidden; // der Besitzer kann einzelne Personen ausschließen
 }
 const bodyJson = async (req: Request) => { try { return (await req.json()) as any; } catch { throw bad("bad_request"); } };
 const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
 
-// ---------- Flammen und Benachrichtigungen ----------
+// ---------- Herz-Serien und Benachrichtigungen ----------
 async function activity(env: Env, me: Member, pageId: string, kind: "reaction" | "comment" | "video", extra: string) {
   const today = berlin().day, owner = ownerOf(pageId), st: D1PreparedStatement[] = [];
   st.push(env.DB.prepare("update members set streak_count = ?, streak_last = ? where id = ?").bind(bump(me.streak_count, me.streak_last, today), today, me.id));
@@ -168,7 +169,7 @@ async function notify(env: Env, uid: string, kind: Kind, title: string, body: st
   } catch (e) { console.warn("notify", String(e)); return 0; }
 }
 
-/** Stündlich: 9 Uhr Erinnerung an die Tagesseite, 18 Uhr Warnung vor dem Ausgehen der Flamme. */
+/** Stündlich: 9 Uhr Erinnerung an die Tagesseite, 18 Uhr Warnung, dass das Herz verblasst. */
 async function tick(env: Env) {
   const { day, hour } = berlin();
   const users = (await env.DB.prepare("select distinct m.id, m.streak_count, m.streak_last from push_subscriptions p join members m on m.id = p.user_id").all<{ id: string; streak_count: number; streak_last: string | null }>()).results;
@@ -179,7 +180,7 @@ async function tick(env: Env) {
   if (hour === 18) {
     const yd = berlin(new Date(Date.now() - DAY)).day;
     for (const u of users) if (u.streak_last === yd && u.streak_count >= 2)
-      await notify(env, u.id, "streak", `Ihre Flamme brennt seit ${u.streak_count} Tagen`, "Heute noch ein Herz oder einen Kommentar geben, sonst geht sie aus!", "#familie");
+      await notify(env, u.id, "streak", `Ihr Herz leuchtet seit ${u.streak_count} Tagen`, "Heute noch auf eine Seite reagieren, sonst verblasst es!", "#familie");
   }
 }
 
@@ -270,7 +271,12 @@ async function route(c: Ctx): Promise<Response> {
 
   if (p === "/api/contacts" && M === "GET") {
     const me = need(c);
-    return json((await env.DB.prepare("select other_id as id, name, rel from contacts where owner_id = ? order by created_at").bind(me.id).all()).results);
+    return json((await env.DB.prepare("select other_id as id, name, rel, hidden from contacts where owner_id = ? order by created_at").bind(me.id).all()).results);
+  }
+  if ((m = p.match(/^\/api\/contacts\/([0-9a-f-]{36})$/)) && M === "PATCH") {
+    const me = need(c), b = await bodyJson(req);
+    await env.DB.prepare("update contacts set hidden = ? where owner_id = ? and other_id = ?").bind(b.hidden ? 1 : 0, me.id, m[1]).run();
+    return json({ ok: true });
   }
   if (p === "/api/contacts" && M === "POST") {
     const me = need(c), b = await bodyJson(req), code = String(b.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -321,8 +327,8 @@ async function route(c: Ctx): Promise<Response> {
     await env.DB.prepare("insert into pages (id, owner_id, owner_name, day, look, slots, media, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do update set owner_name = excluded.owner_name, look = excluded.look, slots = excluded.slots, media = excluded.media, updated_at = excluded.updated_at")
       .bind(id, me.id, me.name, day, String(b.look ?? "klassik").slice(0, 20), slots, media, Date.now()).run();
     if (!existed && day === berlin().day) c.ctx.waitUntil((async () => {
-      const cs = (await env.DB.prepare("select owner_id from contacts where other_id = ?").bind(me.id).all<{ owner_id: string }>()).results;
-      for (const x of cs) await notify(env, x.owner_id, "pages", `${me.name || "Jemand"} hat eine neue Tagesseite`, "Schauen Sie mal rein!", "#familie");
+      const cs = (await env.DB.prepare("select other_id from contacts where owner_id = ? and hidden = 0").bind(me.id).all<{ other_id: string }>()).results;
+      for (const x of cs) await notify(env, x.other_id, "pages", `${me.name || "Jemand"} hat eine neue Tagesseite`, "Schauen Sie mal rein!", "#familie");
     })());
     return json({ ok: true });
   }
@@ -331,7 +337,9 @@ async function route(c: Ctx): Promise<Response> {
     const cs = (await env.DB.prepare("select other_id, name, rel from contacts where owner_id = ? order by created_at").bind(me.id).all<{ other_id: string; name: string; rel: string }>()).results;
     const out = [];
     for (const x of cs) {
-      const pg = await env.DB.prepare("select owner_name, look, slots, media from pages where id = ?").bind(`${x.other_id}_${day}`).first<any>();
+      // Seite nur zeigen, wenn die andere Person mich nicht ausgeschlossen hat
+      const vis = await env.DB.prepare("select hidden from contacts where owner_id = ? and other_id = ?").bind(x.other_id, me.id).first<{ hidden: number }>();
+      const pg = vis && !vis.hidden ? await env.DB.prepare("select owner_name, look, slots, media from pages where id = ?").bind(`${x.other_id}_${day}`).first<any>() : null;
       const fl = await env.DB.prepare("select count, last_day from flames where pair = ?").bind([me.id, x.other_id].sort().join("_")).first<any>();
       out.push({ ownerId: x.other_id, name: x.name, rel: x.rel, flame: fl ? { count: fl.count, last_day: fl.last_day } : null,
         page: pg ? { owner_name: pg.owner_name, look: pg.look, slots: JSON.parse(pg.slots), media: JSON.parse(pg.media) } : null });
@@ -365,7 +373,7 @@ async function route(c: Ctx): Promise<Response> {
     }
     if (what === "videos" && M === "POST") {
       const b = await bodyJson(req), path = String(b.path ?? ""), thumb = String(b.thumb ?? "");
-      const dur = Math.min(23, Math.max(0, Number(b.dur) || 0));
+      const dur = Math.min(10, Math.max(0, Number(b.dur) || 0));
       if (path.split("/")[0] !== me.id || (thumb && thumb.split("/")[0] !== me.id)) throw bad("forbidden", 403);
       await env.DB.prepare("insert into videos (page_id, author, name, path, thumb_path, dur, at) values (?, ?, ?, ?, ?, ?, ?)").bind(pageId, me.id, me.name, path, thumb, dur, Date.now()).run();
       await activity(env, me, pageId, "video", ""); return json({ ok: true });
