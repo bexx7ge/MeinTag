@@ -6,6 +6,7 @@ import * as db from './db.js';
 import {S, saveSettings} from './store.js';
 import {social} from './social.js';
 import {avatarHTML, pickAvatar} from './avatar.js';
+import * as bgm from './bgm.js';
 
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
@@ -25,6 +26,9 @@ export async function renderSettings(root, {applyLook, swReg}) {
   <div class="set"><h2><label for="sName">Ihr Name</label></h2><p>Erscheint oben auf Ihrer Seite und bei Ihrer Familie und Ihren Freunden.</p><input type="text" id="sName" value="${esc(S.name)}" placeholder="z. B. Ilse" maxlength="30"></div>
   ${cloud && social.avatar ? `<div class="set" id="avSet"><h2>Ihr Profilbild</h2><p>Erscheint bei Ihrer Familie und Ihren Freunden neben Ihrem Namen. Sie können Querformat oder Hochformat wählen.</p>
     <div class="row avrow">${avatarHTML({...social.avatar(), name: S.name}, true)}<span class="up"><button type="button" class="btn2" data-avpick>Profilbild wählen</button>${social.avatar().url ? '<button type="button" class="btn2 gr" data-avdel>Entfernen</button>' : ''}</span></div></div>` : ''}
+  <div class="set"><h2>Hintergrundmusik</h2><p>Musik läuft nie von selbst, sondern erst nach Ihrem Tipp auf „Abspielen“. Hier können Sie sie für immer stumm schalten.</p>
+    <div class="up"><button type="button" class="btn2 ${bgm.muted() ? 'rd' : 'ok2'}" data-mutemusic aria-pressed="${bgm.muted()}">${bgm.muted() ? '🔇 Musik ist AUS (stumm)' : '🔊 Musik ist erlaubt'}</button></div>
+    <p class="soft">Alle Musikstücke erzeugt MeinTag selbst: Pop, Rock, Schlager und weitere Stilrichtungen sind eigene Klänge, die Volks- und Weihnachtslieder sowie Beethoven und Co. sind gemeinfreie Melodien. Es gibt keine Aufnahmen bekannter Hits und keine Lizenzkosten.</p></div>
   <div class="set"><h2>Design</h2><div class="sw">${LOOKS.map(([k,n,c]) => `<button type="button" data-look="${k}" class="${k===S.look?'sel':''}"><div class="s1" style="background:linear-gradient(90deg,${c[0]} 0 50%,${c[1]} 50% 80%,${c[2]} 80%)"></div><div class="s2">${esc(n)}</div></button>`).join('')}</div></div>
   ${admin ? `<div class="set"><h2>Personen zu MeinTag einladen</h2><p>Neue Personen kann <b>nur der Ersteller</b> (Sie) einladen. Jede Einladung gilt für eine Person und 30 Tage. Wer sie annimmt, gehört zur Gruppe: Alle erhalten eine Nachricht, und jeder entscheidet unter „Familie &amp; Freunde“ mit JA oder NEIN, wer die eigenen Seiten sehen darf. Neue Personen stehen für alle außer für Sie zuerst auf NEIN.</p>
     <h3><label for="sInvName">Für wen? (optional)</label></h3><input type="text" id="sInvName" placeholder="z. B. Erika" maxlength="30">
@@ -55,6 +59,7 @@ export async function renderSettings(root, {applyLook, swReg}) {
     try { const n = await restore(f); toast(`${n} Seiten eingespielt`); } catch (err) { toast('Diese Datei ist keine MeinTag-Sicherung.'); } };
   root.onclick = async e => { const b = e.target.closest('button'); if (!b) return;
     if (b.hasAttribute('data-past')) { await social.setPushPrefs({pastVisible: b.dataset.past !== '1'}); toast(b.dataset.past !== '1' ? 'Auch ältere Tage sind für andere sichtbar' : 'Andere sehen nur heute und gestern'); return renderSettings(root, {applyLook, swReg}); }
+    if (b.hasAttribute('data-mutemusic')) { await bgm.setMuted(!bgm.muted()); return renderSettings(root, {applyLook, swReg}); }
     if (b.hasAttribute('data-avpick')) return pickAvatar(async (blob, shape) => { await social.setAvatar(blob, shape); renderSettings(root, {applyLook, swReg}); });
     if (b.hasAttribute('data-avdel')) { await social.clearAvatar(); toast('Profilbild entfernt'); return renderSettings(root, {applyLook, swReg}); }
     if (b.dataset.look) { await applyLook(b.dataset.look); $$('.sw button', root).forEach(x => x.classList.toggle('sel', x === b)); toast('Design geändert'); }

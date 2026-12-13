@@ -196,6 +196,29 @@ async function tick(env: Env) {
   }
 }
 
+// ---------- Nachrichten (tagesschau.de, nur Überschrift, Anreißer und Link) ----------
+type NewsItem = { t: string; s: string; u: string; d: string; r: string };
+/** Höchstens einmal pro Stunde abrufen (Bedingung der tagesschau-API: nicht mehr als 60 Abrufe pro Stunde, nur private, nicht kommerzielle Nutzung). Bei Fehlern bleibt die letzte Liste erhalten. */
+async function getNews(env: Env): Promise<{ items: NewsItem[]; at: number }> {
+  const row = await env.DB.prepare("select value from kv where key = 'news'").first<{ value: string }>();
+  let cached: { items: NewsItem[]; at: number } = { items: [], at: 0 };
+  try { if (row) cached = JSON.parse(row.value); } catch { /* leer */ }
+  if (cached.items.length && Date.now() - cached.at < 3600_000) return cached;
+  try {
+    const r = await fetch("https://www.tagesschau.de/api2u/news/", { headers: { "User-Agent": "MeinTag (privat, nicht kommerziell)", Accept: "application/json" }, cf: { cacheTtl: 600 } } as RequestInit);
+    if (!r.ok) throw new Error("http " + r.status);
+    const j = (await r.json()) as any;
+    const clean = (x: unknown, n: number) => String(x ?? "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, n);
+    const items: NewsItem[] = (Array.isArray(j?.news) ? j.news : []).filter((n: any) => (n?.type === "story" || n?.type === undefined) && (n?.title || n?.topline)).map((n: any) => ({
+      t: clean(n.title || n.topline, 160), s: clean(n.firstSentence, 300), u: String(n.detailsweb || n.shareURL || ""), d: String(n.date || "").slice(0, 25), r: clean(n.ressort, 20),
+    })).filter((n: NewsItem) => /^https:\/\/(www\.)?tagesschau\.de\//.test(n.u) && n.t).slice(0, 12);
+    if (!items.length) throw new Error("leer");
+    cached = { items, at: Date.now() };
+    await env.DB.prepare("insert into kv (key, value) values ('news', ?) on conflict (key) do update set value = excluded.value").bind(JSON.stringify(cached)).run();
+  } catch (e) { console.warn("news", String(e)); }
+  return cached;
+}
+
 // ---------- Fotos und Videos (R2) ----------
 async function putMedia(c: Ctx, path: string): Promise<Response> {
   const me = need(c);
@@ -271,6 +294,7 @@ async function route(c: Ctx): Promise<Response> {
   }
 
   // ab hier nur angemeldet
+  if (p === "/api/news" && M === "GET") { need(c); return json(await getNews(env)); }
   if (p === "/api/me" && M === "GET") return json({ me: publicMember(need(c)) });
   if (p === "/api/me" && M === "PATCH") {
     const me = need(c), b = await bodyJson(req), st: D1PreparedStatement[] = [];
@@ -337,8 +361,8 @@ async function route(c: Ctx): Promise<Response> {
     const slots = JSON.stringify(b.slots ?? []), media = JSON.stringify(b.media ?? {});
     if (slots.length > 400_000 || media.length > 100_000) throw bad("too_large", 413);
     const existed = await env.DB.prepare("select 1 from pages where id = ?").bind(id).first();
-    await env.DB.prepare("insert into pages (id, owner_id, owner_name, day, look, slots, media, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do update set owner_name = excluded.owner_name, look = excluded.look, slots = excluded.slots, media = excluded.media, updated_at = excluded.updated_at")
-      .bind(id, me.id, me.name, day, String(b.look ?? "klassik").slice(0, 20), slots, media, Date.now()).run();
+    await env.DB.prepare("insert into pages (id, owner_id, owner_name, day, look, slots, media, updated_at, bgm) values (?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do update set bgm = excluded.bgm, owner_name = excluded.owner_name, look = excluded.look, slots = excluded.slots, media = excluded.media, updated_at = excluded.updated_at")
+      .bind(id, me.id, me.name, day, String(b.look ?? "klassik").slice(0, 20), slots, media, Date.now(), Math.max(0, Math.min(99, Math.floor(Number(b.bgm) || 0)))).run();
     if (!existed && day === berlin().day) c.ctx.waitUntil((async () => {
       const cs = (await env.DB.prepare("select other_id from contacts where owner_id = ? and hidden = 0").bind(me.id).all<{ other_id: string }>()).results;
       for (const x of cs) await notify(env, x.other_id, "pages", `${me.name || "Jemand"} hat eine neue Tagesseite`, "Schauen Sie mal rein!", "#familie");
@@ -353,10 +377,10 @@ async function route(c: Ctx): Promise<Response> {
       // Seite nur zeigen, wenn die andere Person mich nicht ausgeschlossen hat
       const vis = await env.DB.prepare("select hidden from contacts where owner_id = ? and other_id = ?").bind(x.other_id, me.id).first<{ hidden: number }>();
       const past = !(await dayOpen(env, x.other_id, day));
-      const pg = vis && !vis.hidden && !past ? await env.DB.prepare("select owner_name, look, slots, media from pages where id = ?").bind(`${x.other_id}_${day}`).first<any>() : null;
+      const pg = vis && !vis.hidden && !past ? await env.DB.prepare("select owner_name, look, slots, media, bgm from pages where id = ?").bind(`${x.other_id}_${day}`).first<any>() : null;
       const fl = await env.DB.prepare("select count, last_day from flames where pair = ?").bind([me.id, x.other_id].sort().join("_")).first<any>();
       out.push({ ownerId: x.other_id, name: x.name, rel: x.rel, pastHidden: past, avatar: x.avatar || "", shape: x.avatar_shape, flame: fl ? { count: fl.count, last_day: fl.last_day } : null,
-        page: pg ? { owner_name: pg.owner_name, look: pg.look, slots: JSON.parse(pg.slots), media: JSON.parse(pg.media) } : null });
+        page: pg ? { owner_name: pg.owner_name, bgm: pg.bgm, look: pg.look, slots: JSON.parse(pg.slots), media: JSON.parse(pg.media) } : null });
     }
     return json(out);
   }

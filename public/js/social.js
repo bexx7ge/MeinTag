@@ -3,6 +3,7 @@
 import {$, $$, esc, toast, todayK, shiftK, fmtLong, FLAME, openDlg, closeDlg, dlgTop} from './util.js';
 import {ico} from './content.js';
 import {avatarHTML} from './avatar.js';
+import * as bgm from './bgm.js';
 import {ctxFor, tileHTML} from './tiles.js';
 import * as db from './db.js';
 import {recordVideo} from './media.js';
@@ -93,10 +94,13 @@ export async function renderFamily(root, day) {
     ${feed.map((p, i) => `<section class="fr" data-look="${esc(p.look||'klassik')}" data-i="${i}"><div class="hd"><div class="in"><div class="nm">${avatarHTML(p, true)}<h2>${esc(p.name)}</h2></div><span class="dt">${esc(p.rel||'')}${p.flame?` <span class="flame ${p.flame.s==='off'?'off':''}" title="Herz">${FLAME}${p.flame.n}</span>`:''}</span></div></div>
       ${p.slots ? `<div class="grid">${p.slots.map((s, j) => tileHTML(s, j, ctxFor(day, id => p.media[id] || '', {live:true}), false)).join('')}</div>` : `<p class="empty">${p.pastHidden ? `${esc(p.name)} zeigt ältere Tage nicht.` : `Von ${esc(p.name)} gibt es für diesen Tag hier noch nichts zu sehen.`}</p>`}
       ${p.slots && p.flame?.s==='warn' ? `<div class="warn">Der Stern mit ${esc(p.name)} verblasst heute, wenn Sie nicht reagieren.</div>` : ''}
+      ${p.slots && p.bgm ? `<button type="button" class="btn2 gr bgmb" data-bgm="${+p.bgm}">♪ Musik der Seite abspielen</button>` : ''}
       ${p.slots ? `<div class="acts" data-rx="${esc(p.pageId)}"></div>` : ''}</section>`).join('')}
     ${social.mode==='demo' ? '<p class="note">Beispielpersonen: So sieht es aus, sobald Ihre Familie verbunden ist (Reiter Familie &amp; Freunde).</p>' : ''}`;
   // seed shift so sample pages differ from each other
   feed.forEach((p, i) => { if (p.seedShift && p.slots) { const c = ctxFor(day, id => p.media[id] || '', {live:true}); c.seed += p.seedShift; $(`.fr[data-i="${i}"] .grid`, root).innerHTML = p.slots.map((s, j) => tileHTML(s, j, c, false)).join(''); } });
   $$('[data-rx]', root).forEach(el => reactBox(el.dataset.rx, el));
-  root.onclick = e => { const b = e.target.closest('[data-fd]'); if (b) renderFamily(root, shiftK(day, +b.dataset.fd)); };
+  const bl = () => $$('[data-bgm]', root).forEach(x => { x.textContent = bgm.playing() === +x.dataset.bgm ? '■ Musik stoppen' : '♪ Musik der Seite abspielen'; });
+  root._off?.(); root._off = bgm.onBgm(bl); bl();
+  root.onclick = e => { const m = e.target.closest('[data-bgm]'); if (m) { if (bgm.muted()) return toast('Die Musik ist stumm geschaltet (Einstellungen oder Reiter „Meine Seite“).'); bgm.toggle(+m.dataset.bgm); return; } const b = e.target.closest('[data-fd]'); if (b) renderFamily(root, shiftK(day, +b.dataset.fd)); };
 }

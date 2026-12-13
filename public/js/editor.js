@@ -3,8 +3,9 @@ import {$, $$, esc, toast, openDlg, closeDlg, dlgTop, saveFile, canvasBlob} from
 import {ico, SPRUECHE} from './content.js';
 import {T, resolve, ctxFor, LAYOUTS, FRAMES, rects} from './tiles.js';
 import * as db from './db.js';
+import {social} from './social.js';
 import {listEvents, fmtDate, TOPICS} from './history.js';
-import {shrink, collageCanvas, videoThumb, drawOverlay, burn, playMelody, TEXTS, STICK, MEL} from './media.js';
+import {shrink, collageCanvas, videoThumb, drawOverlay, burn, playMelody, TEXTS, STICK, MEL, MEL_GROUPS} from './media.js';
 import {M, W} from './content.js';
 
 const typeGrid = sel => `<div class="ch">${Object.entries(T).map(([k,t]) => `<button type="button" data-type="${k}" class="${k===sel?'sel':''}">${ico(t.i)}${esc(t.n)}</button>`).join('')}</div>`;
@@ -14,6 +15,7 @@ let evf = {}; // filters of the "Damals" picker
 export async function editTile(day, rec, i, save) {
   const s = rec.slots[i], t = T[s.type]; s.data = s.data || {};
   await db.preload(s.data);
+  let news = null; if (t.f.some(f => f.t==='news')) { try { news = social?.news ? await social.news() : []; } catch (e) { news = []; } }
   const c = ctxFor(day, db.cachedUrl), v = resolve(s, c, i);
   const fields = t.f.map(f => {
     if (f.t==='choice') return `<h3>${esc(f.l)}</h3><div class="ch" data-k="${f.k}">${f.opts.map((o,oi) => `<button type="button" data-v="${oi}" class="${oi===v[f.k] && !(f.none && s.data[f.k]==null)?'sel':''}">${esc(o)}</button>`).join('')}</div>${f.none?'<div class="up"><button type="button" class="btn2 gr" data-rndc="'+f.k+'">🎲 Zufälliges Gericht nehmen</button></div>':''}`;
@@ -35,6 +37,10 @@ export async function editTile(day, rec, i, save) {
         <h3>Thema</h3>${chips('top', [['', 'Alle'], ...TOPICS.map(t => [t, t])])}
         <h3><label for="evd">Oder ein Datum wählen (zeigt die nächstliegenden Ereignisse)</label></h3><input type="date" id="evd" data-evdate value="${esc(F.date||'')}">
         <h3>Zum Auswählen antippen</h3><div class="ch list">${listEvents(F, today).map(e => `<button type="button" data-ev="${e.date}" class="${e.date===cur&&s.data.ev?'sel':''}"><b>${esc(fmtDate(e.date))}:</b> ${esc(e.text)}</button>`).join('') || '<p class="soft">Dazu gibt es nichts. Bitte einen Filter ändern.</p>'}</div>`; }
+    if (f.t==='news') { const cur = v.nw; return `<h3>Gewählte Nachricht</h3><p class="big2">${cur ? esc(cur.t) : 'Noch keine gewählt.'}</p>
+      <h3>Aktuelle Nachrichten zum Auswählen (Quelle: tagesschau.de)</h3>${news.length ? `<div class="ch list">${news.map((n, ni) => `<button type="button" data-news="${ni}" class="${cur && cur.t===n.t?'sel':''}">${esc(n.t)}</button>`).join('')}</div>` : '<p class="soft">Gerade lassen sich keine Nachrichten abrufen. Bitte später noch einmal öffnen.</p>'}
+      ${cur ? '<div class="up"><button type="button" class="btn2 gr" data-clear="nw">Nachricht entfernen</button></div>' : ''}
+      <p class="soft">Es erscheinen nur Überschrift und der erste Satz. Der ganze Artikel steht auf tagesschau.de.</p>`; }
     if (f.t==='photo') return `<h3>${esc(f.l)}</h3><div class="up"><label>${ico('camera')}Foto wählen<input type="file" accept="image/*" data-photo="${f.k}"></label>${s.data[f.k]?`<button type="button" class="btn2 gr" data-clear="${f.k}">Foto entfernen</button>`:''}</div>`;
     if (f.t==='video') return `<h3>${esc(f.l)}</h3><div class="up"><label>${ico('film')}${s.data.vid?'Anderes Video wählen':'Video wählen'}<input type="file" accept="video/*" data-video></label>${s.data.vid?`<button type="button" class="btn2" data-studio>Beschriften: Text, Symbole, Musik</button><button type="button" class="btn2 gr" data-vsave>Video speichern</button><button type="button" class="btn2 gr" data-clear="vid">Video entfernen</button>`:''}</div>`;
     if (f.t==='photos') { const imgs = v.imgs, n = imgs.length, MX = f.max || 5;
@@ -53,6 +59,7 @@ export async function editTile(day, rec, i, save) {
     if (b.hasAttribute('data-close')) return closeDlg();
     const grp = b.closest('[data-k]');
     if (grp && b.dataset.v != null) { s.data[grp.dataset.k] = +b.dataset.v; if (grp.classList.contains('list')) { delete s.data.own; return again(); } $$('button', grp).forEach(x => x.classList.toggle('sel', x===b)); return save(); }
+    if (b.dataset.news != null) { const n = news[+b.dataset.news]; if (n) s.data.nw = {t: n.t, s: n.s, u: n.u, d: n.d}; return again(); }
     if (b.dataset.rndc) { const f = t.f.find(x => x.k===b.dataset.rndc); s.data[f.k] = Math.floor(Math.random()*f.opts.length); delete s.data.own; return again(); }
     if (b.dataset.evf) { const [k, val] = b.dataset.evf.split(':'); evf[k] = val; return again(); }
     if (b.dataset.ev) { s.data.ev = b.dataset.ev; return again(); }
@@ -139,7 +146,7 @@ async function studio(day, rec, i, save) {
    <h3>Wo soll der Text stehen?</h3><div class="ch" data-g="pos"><button type="button" data-v="oben">Oben</button><button type="button" data-v="unten">Unten</button></div>
    <h3>Datum einblenden?</h3><div class="ch" data-g="date"><button type="button" data-v="1">Ja</button><button type="button" data-v="0">Nein</button></div>
    <h3>Symbole (bis zu 3)</h3><div class="ch st" data-g="stickers">${STICK.map(k => `<button type="button" data-v="${k}" aria-label="Symbol">${M[k]||W[k]}</button>`).join('')}</div>
-   <h3>Musik (gemeinfreie Melodien)</h3><div class="ch" data-g="music">${MEL.map((m,mi) => `<button type="button" data-v="${mi}">${esc(m[0])}</button>`).join('')}</div>
+   <h3>Musik (frei von Rechten)</h3><div class="ch" data-g="music"><button type="button" data-v="0">Keine Musik</button>${MEL_GROUPS.map(([g, ids]) => `<h4 class="mgrp">${esc(g)}</h4>${ids.map(mi => `<button type="button" data-v="${mi}">${esc(MEL[mi][0])}</button>`).join('')}`).join('')}</div>
    <div class="up"><button type="button" class="btn2 gr" data-prev>▶ Probehören</button></div>
    <h3>Originalton vom Video</h3><div class="ch" data-g="keep"><button type="button" data-v="1">Behalten</button><button type="button" data-v="0">Stumm</button></div>
    <div id="vbusy" class="hide"><p class="busy">Video wird erstellt … bitte warten.</p><div class="prog"><i id="vbar"></i></div></div>

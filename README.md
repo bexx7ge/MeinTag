@@ -51,3 +51,8 @@ npx wrangler dev --local        # http://localhost:8787
 | `worker/src/push.ts` | Web-Push (RFC 8291, VAPID) ohne Google |
 | `worker/migrations/` | Datenbank (D1) |
 | `.github/workflows/deploy.yml` | Prüfen und bei Cloudflare veröffentlichen |
+
+## Musik und Nachrichten
+
+- **Musik:** Alle Stilrichtungen (Pop, Rock, Schlager, Swing, Entspannt, Winterzauber) erzeugt `public/js/music.js` selbst per Web Audio. Volks-, Kinder- und Weihnachtslieder sowie Beethoven sind gemeinfreie Melodien in `media.js`. Es werden keine Aufnahmen geladen, daher keine Lizenzen oder Namensnennungen.
+- **Nachricht des Tages:** Der Worker holt höchstens einmal pro Stunde die Liste von `tagesschau.de/api2u/news` (Nutzung nur privat und nicht kommerziell, Quellenangabe, höchstens 60 Abrufe pro Stunde), zeigt nur Überschrift und ersten Satz mit Link und behält bei Fehlern die letzte Liste.

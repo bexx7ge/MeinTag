@@ -7,6 +7,7 @@ import {editTile, addTile} from './editor.js';
 import {social, reactBox} from './social.js';
 import {filmPic} from './content.js';
 import {avatarHTML} from './avatar.js';
+import * as bgm from './bgm.js';
 
 let cur = todayK(), rec = null, recDay = null, noClickUntil = 0;
 export const currentDay = () => cur;
@@ -29,7 +30,20 @@ export async function renderPage(keep) {
   const own = $('#ownRx');
   if (social) reactBox(social.myPageId(cur), own, {own:true});
   renderPubBar();
+  renderBgm();
 }
+/** Background music of the page: choose, play and mute. Never starts by itself. */
+let lastBgmDay = null;
+function renderBgm() {
+  const bar = $('#bgmBar'); if (!bar) return;
+  if (lastBgmDay !== cur) { bgm.stop(); lastBgmDay = cur; }
+  const lk = dayState(cur).locked, v = +rec.bgm || 0, now = bgm.playing(), mu = bgm.muted();
+  bar.innerHTML = `<label for="bgmSel">🎵 Hintergrundmusik</label>
+    <select id="bgmSel" ${lk ? 'disabled' : ''}><option value="0">Keine Musik</option>${bgm.MEL_GROUPS.map(([g, ids]) => `<optgroup label="${esc(g)}">${ids.map(i => `<option value="${i}" ${i === v ? 'selected' : ''}>${esc(bgm.MEL[i][0])}</option>`).join('')}</optgroup>`).join('')}</select>
+    <div class="up">${v ? `<button type="button" class="btn2" data-bplay>${now === v ? '■ Stopp' : '▶ Abspielen'}</button>` : ''}<button type="button" class="btn2 gr" data-bmute aria-pressed="${mu}">${mu ? '🔇 Musik ist aus' : '🔊 Stumm schalten'}</button></div>`;
+}
+bgm.onBgm(() => { if ($('#bgmBar')) renderBgm(); });
+
 /** Family only sees a page after "veröffentlichen"; afterwards changes are passed on automatically. */
 function renderPubBar() {
   const bar = $('#pubBar'); if (!bar) return;
@@ -56,6 +70,10 @@ export function initPage() {
   $('#grid').addEventListener('click', e => { if (Date.now() < noClickUntil) { e.preventDefault(); e.stopPropagation(); return; } const rm = e.target.closest('.rm'); if (rm) { e.stopPropagation(); return removeTile(+rm.dataset.rm); } if (e.target.closest('a,video')) return; const t = e.target.closest('.tile'); if (t && t.dataset.i != null) editTile(cur, rec, +t.dataset.i, save); });
   $('#grid').addEventListener('keydown', e => { if (e.target.closest('.rm')) return; if ((e.key==='Enter'||e.key===' ') && e.target.classList.contains('tile')) { e.preventDefault(); editTile(cur, rec, +e.target.dataset.i, save); } });
   $('#hAv').addEventListener('click', e => { if (!e.target.closest('[data-goavatar]')) return; document.querySelector('.nav [data-go="einstellungen"]')?.click(); setTimeout(() => document.getElementById('avSet')?.scrollIntoView({behavior:'smooth', block:'start'}), 600); });
+  $('#bgmBar').addEventListener('change', async e => { if (e.target.id !== 'bgmSel') return; rec.bgm = +e.target.value || 0; await save(); if (rec.bgm) { if (bgm.muted()) toast('Die Musik ist stumm geschaltet. Unter „Musik ist aus“ wieder einschalten.'); else bgm.play(rec.bgm); } else bgm.stop(); });
+  $('#bgmBar').addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-bplay')) { if (bgm.muted()) { await bgm.setMuted(false); } bgm.toggle(+rec.bgm); }
+    if (b.hasAttribute('data-bmute')) { await bgm.setMuted(!bgm.muted()); toast(bgm.muted() ? 'Musik ist stumm' : 'Musik ist wieder an'); } });
   $('#bAdd').addEventListener('click', () => addTile(rec, save));
   $('#pubBar').addEventListener('click', e => { const b = e.target.closest('[data-pub]'); if (b) publish(b); });
   enableDrag($('#grid'));

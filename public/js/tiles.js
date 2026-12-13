@@ -61,6 +61,9 @@ export const T = {
   r:(v,c)=>`<div class="pol">${pic(c.u(v.img), sepia())}<p>${esc(v.cap)}</p></div>`},
  damals:{n:'Damals: Nachricht des Tages', i:'old', f:[{k:'ev',t:'event',l:'Ereignis'}],
   r:v=>{ const e = v.ev, n = yearsAgo(e, v.evDate); return `<div class="soft">${n > 0 ? `Vor ${n} Jahren` : 'Damals'} · ${fmtDate(e.date)}</div><p class="big">${esc(e.text)}</p><div class="soft">${e.reg === 'D' ? 'Deutschland' : 'Welt'} · ${esc(e.topic)}</div>`; }},
+ nachricht:{n:'Meine Nachricht des Tages', i:'news', f:[{k:'nw',t:'news',l:'Nachricht'}],
+  r:v=>{ const n = v.nw; if (!n) return `<div class="addbig"><span>＋</span>Nachricht auswählen</div>`;
+    return `<p class="big">${esc(n.t)}</p>${n.s ? `<p class="mid">${esc(n.s)}</p>` : ''}<div class="soft">Quelle: tagesschau.de${n.d ? ' · ' + esc(new Date(n.d).toLocaleDateString('de-DE', {day:'numeric', month:'long'})) : ''}</div>${/^https:\/\/(www\.)?tagesschau\.de\//.test(n.u||'') ? `<a class="lnk noex" href="${esc(n.u)}" target="_blank" rel="noopener">Ganzen Artikel lesen</a>` : ''}`; }},
  raetsel:{n:'Rätsel des Tages', i:'puzzle', f:[{k:'pick',t:'choice',l:'Rätsel auswählen',opts:RAETSEL.map(r=>r[0])}],
   r:v=>`<p class="mid">${esc(RAETSEL[v.pick][0])}</p><div>Lösung: <span class="flip">${esc(RAETSEL[v.pick][1])}</span></div>`},
  garten:{n:'Gartentipp', i:'leaf', f:[{k:'pick',t:'choice',l:'Tipp auswählen',opts:GARTEN,def:c=>c.date.getMonth()}],
@@ -74,7 +77,7 @@ export const T = {
  tier:{n:'Mein Haustier', i:'paw', f:[{k:'img',t:'photo',l:'Foto vom Tier'},{k:'name',t:'text',l:'Name und ein Satz',def:()=>'Kater Moritz hält Mittagsschlaf'}],
   r:(v,c)=>pic(c.u(v.img), pet()) + `<div class="mid">${esc(v.name)}</div>`}
 };
-export const DEFAULT10 = ['status','foto','spruch','video','lied','kochen','meme','wetter','gruss','damals'];
+export const DEFAULT10 = ['status','foto','spruch','video','nachricht','lied','kochen','wetter','gruss','damals'];
 
 /** Context for rendering one day. u(id) turns a media id into a URL. */
 export function ctxFor(day, u = () => '', extra = {}) {
@@ -93,6 +96,7 @@ export function resolve(slot, c, idx) {
     } else if ((f.t==='text' || f.t==='place')) x = (x||'').trim() || (f.def ? f.def(c) : '');
     else if (f.t==='photos') { x = Array.isArray(x) ? x : []; v.lay = +data.lay||0; v.frame = data.frame==null ? 0 : +data.frame; }
     else if (f.t==='countdown') x = (x && typeof x==='object') ? {on:!!x.on, title:String(x.title||'').slice(0,60), date:String(x.date||'')} : {on:false, title:'', date:''};
+    else if (f.t==='news') x = (x && typeof x==='object' && x.t) ? {t:String(x.t).slice(0,160), s:String(x.s||'').slice(0,300), u:String(x.u||''), d:String(x.d||'').slice(0,25)} : null;
     else if (f.t==='event') { v.evDate = c.date; x = byId(x) || pickDefault(c); }
     v[f.k] = x;
   });

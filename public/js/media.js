@@ -1,4 +1,5 @@
 /* Photos, collages, video thumbnails, video captions with music, and short video recordings. */
+import {TRACKS, renderTrack} from './music.js';
 import {$, esc, toast, openDlg, closeDlg, dlgTop, canvasBlob, loadImg, parseKey} from './util.js';
 import {M, W} from './content.js';
 import {rects, layoutFor, FRAMES} from './tiles.js';
@@ -60,10 +61,20 @@ export const MEL = [
   ['Alle meine Entchen', [[60,1],[62,1],[64,1],[65,1],[67,2],[67,2],[69,1],[69,1],[69,1],[69,1],[67,4],[69,1],[69,1],[69,1],[69,1],[67,4],[65,1],[65,1],[65,1],[65,1],[64,2],[64,2],[62,1],[62,1],[62,1],[62,1],[60,4]], 150],
   ['Hänschen klein', [[67,1],[64,1],[64,2],[65,1],[62,1],[62,2],[60,1],[62,1],[64,1],[65,1],[67,1],[67,1],[67,2],[67,1],[64,1],[64,2],[65,1],[62,1],[62,2],[60,1],[64,1],[67,1],[67,1],[60,4]], 140],
   ['Bruder Jakob', [[60,1],[62,1],[64,1],[60,1],[60,1],[62,1],[64,1],[60,1],[64,1],[65,1],[67,2],[64,1],[65,1],[67,2],[67,.5],[69,.5],[67,.5],[65,.5],[64,1],[60,1],[67,.5],[69,.5],[67,.5],[65,.5],[64,1],[60,1],[60,1],[55,1],[60,2],[60,1],[55,1],[60,2]], 120],
-  ['O Tannenbaum', [[62,1],[67,.75],[67,.25],[67,1.5],[69,.5],[71,.75],[71,.25],[71,1.5],[71,.5],[69,.5],[71,.5],[72,1],[66,1],[69,1],[67,2]], 90]
+  ['O Tannenbaum', [[62,1],[67,.75],[67,.25],[67,1.5],[69,.5],[71,.75],[71,.25],[71,1.5],[71,.5],[69,.5],[71,.5],[72,1],[66,1],[69,1],[67,2]], 90],
+  ['Morgen kommt der Weihnachtsmann', [[60,1],[60,1],[67,1],[67,1],[69,1],[69,1],[67,2],[65,1],[65,1],[64,1],[64,1],[62,1],[62,1],[60,2],[67,1],[67,1],[65,1],[65,1],[64,1],[64,1],[62,2],[67,1],[67,1],[65,1],[65,1],[64,1],[64,1],[62,2],[60,1],[60,1],[67,1],[67,1],[69,1],[69,1],[67,2],[65,1],[65,1],[64,1],[64,1],[62,1],[62,1],[60,2]], 130],
+  ['Für Elise (Anfang, Beethoven)', [[76,.5],[75,.5],[76,.5],[75,.5],[76,.5],[71,.5],[74,.5],[72,.5],[69,1.5],[60,.5],[64,.5],[69,.5],[71,1.5],[64,.5],[68,.5],[71,.5],[72,1.5],[64,.5],[76,.5],[75,.5],[76,.5],[75,.5],[76,.5],[71,.5],[74,.5],[72,.5],[69,1.5],[60,.5],[64,.5],[69,.5],[71,1.5],[64,.5],[72,.5],[71,.5],[69,2]], 130]
 ];
+// Stücke, die MeinTag selbst erzeugt (Pop, Rock, Schlager …), werden hinten angehängt: [Name, null, 0, Kennung]
+TRACKS.forEach(t => MEL.push([t.n, null, 0, t.id]));
+/** How the music is grouped in the pickers (indices into MEL). */
+export const MEL_GROUPS = (() => { const g = [['Kinderlieder', [2, 3, 4]], ['Weihnachten', [5, 6]], ['Klassik', [1, 7]]];
+  for (const name of ['Pop', 'Rock und Oldies', 'Schlager', 'Entspannt', 'Weihnachten']) { const ids = MEL.map((m, i) => m[3] && TRACKS.find(t => t.id === m[3]).g === name ? i : -1).filter(i => i >= 0);
+    const ex = g.find(x => x[0] === name); if (ex) ex[1].push(...ids); else g.push([name, ids]); }
+  return g; })();
 export function playMelody(ac, dest, idx, start, dur) {
-  const m = MEL[idx]; if (!m || !m[1]) return () => {};
+  const m = MEL[idx]; if (m && m[3]) return renderTrack(ac, dest, m[3], start, dur);
+  if (!m || !m[1]) return () => {};
   const beat = 60/m[2], oscs = []; let t = start;
   while (t < start + dur) {
     for (const [n, b] of m[1]) { if (t >= start + dur) break;

@@ -62,7 +62,7 @@ export async function connect(hello, getName, setName = () => {}) {
   async function syncDay(day, rec) {
     try {
       const media = {}; for (const id of mediaIds(rec.slots)) { const p = await upload(id); if (p) media[id] = p; }
-      await call('PUT', '/api/pages/' + day, {look: rec.look || 'klassik', slots: JSON.parse(JSON.stringify(rec.slots)), media});
+      await call('PUT', '/api/pages/' + day, {look: rec.look || 'klassik', bgm: rec.bgm || 0, slots: JSON.parse(JSON.stringify(rec.slots)), media});
       return true;
     } catch (e) { console.warn('sync', e); return false; }
   }
@@ -75,6 +75,7 @@ export async function connect(hello, getName, setName = () => {}) {
   const api = {
     mode: 'cloud', uid, code: () => me.code, saveProfile, syncDay,
     contacts: async () => (await call('GET', '/api/contacts')).map(c => ({...c, avatar: mediaUrl(c.avatar)})),
+    news: async () => (await call('GET', '/api/news')).items || [],
     avatar: () => ({url: mediaUrl(me.avatar), shape: me.avatarShape}),
     async setAvatar(blob, shape) { const path = await upload(await db.putMedia(blob), 'avatar'); me = (await call('PATCH', '/api/me', {avatar: path, avatarShape: shape})).me; },
     async clearAvatar() { me = (await call('PATCH', '/api/me', {avatar: ''})).me; },
@@ -90,7 +91,7 @@ export async function connect(hello, getName, setName = () => {}) {
     async feed(day) {
       const list = await call('GET', '/api/feed?day=' + day);
       return list.map(c => { const p = c.page;
-        return {pageId: `${c.ownerId}_${day}`, ownerId: c.ownerId, name: p?.owner_name || c.name, rel: c.rel, avatar: mediaUrl(c.avatar), shape: c.shape, pastHidden: !!c.pastHidden, look: p?.look, day, slots: p?.slots || null, media: mapMedia(p?.media),
+        return {pageId: `${c.ownerId}_${day}`, ownerId: c.ownerId, name: p?.owner_name || c.name, rel: c.rel, avatar: mediaUrl(c.avatar), shape: c.shape, pastHidden: !!c.pastHidden, look: p?.look, bgm: p?.bgm || 0, day, slots: p?.slots || null, media: mapMedia(p?.media),
           flame: c.flame ? fstate({n: c.flame.count, last: c.flame.last_day}) : {n: 0, s: 'off'}}; });
     },
     async reactions(pageId) {
