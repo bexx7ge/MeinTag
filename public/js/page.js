@@ -31,15 +31,15 @@ function renderPubBar() {
   const bar = $('#pubBar'); if (!bar) return;
   if (social?.mode !== 'cloud' || cur > todayK()) { bar.innerHTML = ''; return; }
   bar.innerHTML = rec.published
-    ? `<div class="pub done"><p class="ok">✓ Diese Seite ist für Ihre Familie sichtbar. Änderungen werden automatisch übernommen.</p></div>`
-    : `<div class="pub"><p><b>Noch ein Entwurf.</b> Ihre Familie sieht die Seite erst, wenn Sie sie veröffentlichen. Dann bekommt sie auch eine Nachricht.</p><button type="button" class="btn2 big" data-pub>Jetzt für die Familie veröffentlichen</button></div>`;
+    ? `<div class="pub done"><p class="ok">✓ Diese Seite ist für Ihre Familie und Freunde sichtbar. Änderungen werden automatisch übernommen.</p></div>`
+    : `<div class="pub"><p><b>Noch ein Entwurf.</b> Familie und Freunde sehen die Seite erst, wenn Sie sie veröffentlichen. Dann bekommen sie auch eine Nachricht.</p><button type="button" class="btn2 big" data-pub>Jetzt für Familie und Freunde veröffentlichen</button></div>`;
 }
 async function publish(btn) {
   btn.disabled = true; btn.textContent = 'Wird veröffentlicht … bitte warten';
   const ok = await social.syncDay(cur, rec);
-  if (!ok) { btn.disabled = false; btn.textContent = 'Jetzt für die Familie veröffentlichen'; return toast('Das hat nicht geklappt. Bitte Internet prüfen und noch einmal versuchen.'); }
+  if (!ok) { btn.disabled = false; btn.textContent = 'Jetzt für Familie und Freunde veröffentlichen'; return toast('Das hat nicht geklappt. Bitte Internet prüfen und noch einmal versuchen.'); }
   rec.published = true; await db.put('days', cur, rec); renderPubBar();
-  toast('Veröffentlicht – Ihre Familie bekommt eine Nachricht');
+  toast('Veröffentlicht – Familie und Freunde bekommen eine Nachricht');
 }
 const save = async () => { await saveDay(cur, rec); await renderPage(true); };
 

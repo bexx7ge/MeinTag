@@ -54,7 +54,7 @@ export const T = {
  ausflug:{n:'Heute unterwegs', i:'pin', f:[{k:'where',t:'place',l:'Wo sind Sie heute? Was unternehmen Sie?',def:()=>'Heute unterwegs'},{k:'imgs',t:'photos',max:3,l:'Fotos (bis zu 3)'},{k:'vid',t:'video',max:10,l:'Kurzes Video (bis zu 10 Sekunden)'},{k:'cd',t:'countdown',l:'Countdown'}],
   r:(v,c,d)=>{ const u = v.imgs.map(c.u).filter(Boolean), vb = vidBlock(d, c);
     return `<div class="big">📍 ${esc(v.where)}</div>` + countdown(v.cd, c) + (u.length ? collage(u, v.lay, v.frame) : '') + vb + (u.length || vb ? '' : pic('', scene(c.season))); }},
- gruss:{n:'Gruß an die Familie', i:'heart', f:[{k:'to',t:'text',l:'An wen?',def:()=>'Meine Enkel'},{k:'pick',t:'choice',l:'Gruß auswählen',opts:GRUESSE},{k:'own',t:'text',l:'Oder eigener Gruß'}],
+ gruss:{n:'Gruß an Familie und Freunde', i:'heart', f:[{k:'to',t:'text',l:'An wen?',def:()=>'Meine Enkel'},{k:'pick',t:'choice',l:'Gruß auswählen',opts:GRUESSE},{k:'own',t:'text',l:'Oder eigener Gruß'}],
   r:v=>`<div class="soft">An: ${esc(v.to)}</div><p class="big">${esc(v.own||GRUESSE[v.pick])}</p>`},
  frueher:{n:'Früher war’s so', i:'old', f:[{k:'img',t:'photo',l:'Altes Foto'},{k:'cap',t:'text',l:'Was ist darauf zu sehen?',def:()=>'Unser erstes Auto, 1968'}],
   r:(v,c)=>`<div class="pol">${pic(c.u(v.img), sepia())}<p>${esc(v.cap)}</p></div>`},

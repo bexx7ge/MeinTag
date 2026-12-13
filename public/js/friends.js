@@ -1,4 +1,4 @@
-/* "Freunde & Familie": everyone I am connected with, who may see my pages, my family code and connecting. */
+/* "Familie & Freunde": everyone I am connected with, who may see my pages, my family code and connecting. */
 import {$, esc, toast, todayK} from './util.js';
 import {social} from './social.js';
 
@@ -9,12 +9,12 @@ export async function renderFriends(root) {
   const row = c => `<li><div class="row"><span class="who" aria-hidden="true">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</span><span><b>${esc(c.name)}</b>${c.rel ? ' · ' + esc(c.rel) : ''}${cloud ? '<br><span class="soft">Darf meine Seiten sehen:</span>' : ''}</span></span></div>
     ${cloud ? `<span class="up"><button type="button" class="btn2 ${c.hidden ? 'rd' : 'ok2'}" data-vis="${esc(c.id)}" data-now="${c.hidden ? 0 : 1}" aria-pressed="${c.hidden ? 'false' : 'true'}">${c.hidden ? 'NEIN' : 'JA'}</button><button type="button" class="btn2 gr" data-rm="${esc(c.id)}">Trennen</button></span>` : ''}</li>`;
   root.innerHTML = `
-  <div class="set"><h2>Freunde &amp; Familie</h2>
+  <div class="set"><h2>Familie &amp; Freunde</h2>
     ${list.length ? `<p>Das sind alle, mit denen Sie verbunden sind (${list.length}).${cloud ? ' Mit <b>JA</b> oder <b>NEIN</b> bestimmen Sie, wer Ihre Seiten sehen darf.' : ''}</p><ul class="clist frl">${list.map(row).join('')}</ul>`
-      : '<p>Noch niemand verbunden. Tragen Sie unten den Familien-Code einer Person ein, oder lassen Sie sich einladen.</p>'}
-    ${cloud ? '' : '<p class="note">Beispiel-Familie: So sieht es aus, sobald MeinTag mit dem Server verbunden ist.</p>'}</div>
+      : '<p>Noch niemand verbunden. Tragen Sie unten den Verbindungs-Code einer Person ein, oder lassen Sie sich einladen.</p>'}
+    ${cloud ? '' : '<p class="note">Beispielpersonen: So sieht es aus, sobald MeinTag mit dem Server verbunden ist.</p>'}</div>
   ${cloud ? `<div class="set"><h2>Mit jemandem verbinden</h2>
-    <p>Ihr <b>Familien-Code</b>. Wer schon bei MeinTag ist, kann sich damit mit Ihnen verbinden:</p>
+    <p>Ihr <b>Verbindungs-Code</b>. Wer schon bei MeinTag ist, kann sich damit mit Ihnen verbinden:</p>
     <p><span class="code">${esc(social.code())}</span> <button type="button" class="btn2 gr" data-copy>Code kopieren</button></p>
     <h3><label for="sCode">Code von jemand anderem eintragen</label></h3>
     <input type="text" id="sCode" placeholder="z. B. K7M2QX" maxlength="8" autocapitalize="characters" autocomplete="off">

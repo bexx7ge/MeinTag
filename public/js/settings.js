@@ -21,7 +21,7 @@ export async function renderSettings(root, {applyLook, swReg}) {
   const fmtD = t => t instanceof Date ? t.toLocaleDateString('de-DE', {day:'numeric', month:'long'}) : '';
   const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
   root.innerHTML = `
-  <div class="set"><h2><label for="sName">Ihr Name</label></h2><p>Erscheint oben auf Ihrer Seite und bei Ihrer Familie.</p><input type="text" id="sName" value="${esc(S.name)}" placeholder="z. B. Ilse" maxlength="30"></div>
+  <div class="set"><h2><label for="sName">Ihr Name</label></h2><p>Erscheint oben auf Ihrer Seite und bei Ihrer Familie und Ihren Freunden.</p><input type="text" id="sName" value="${esc(S.name)}" placeholder="z. B. Ilse" maxlength="30"></div>
   <div class="set"><h2>Design</h2><div class="sw">${LOOKS.map(([k,n,c]) => `<button type="button" data-look="${k}" class="${k===S.look?'sel':''}"><div class="s1" style="background:linear-gradient(90deg,${c[0]} 0 50%,${c[1]} 50% 80%,${c[2]} 80%)"></div><div class="s2">${esc(n)}</div></button>`).join('')}</div></div>
   ${admin ? `<div class="set"><h2>Personen zu MeinTag einladen</h2><p>Neue Personen kann <b>nur der Ersteller</b> (Sie) einladen. Jede Einladung gilt für eine Person und 30 Tage. Wer sie annimmt, ist automatisch mit Ihnen verbunden.</p>
     <h3><label for="sInvName">Für wen? (optional)</label></h3><input type="text" id="sInvName" placeholder="z. B. Erika" maxlength="30">
@@ -33,9 +33,9 @@ export async function renderSettings(root, {applyLook, swReg}) {
     <p>${perm === 'granted' ? 'Benachrichtigungen sind erlaubt.' : 'Damit Sie sofort sehen, wenn jemand reagiert, braucht MeinTag Ihre Erlaubnis.'}</p>
     ${isIOS() && !standalone() ? '<p class="warn">Auf dem iPhone gehen Benachrichtigungen erst, wenn MeinTag zum Home-Bildschirm hinzugefügt ist (siehe unten).</p>' : ''}
     <div class="up"><button type="button" class="btn2" data-push>${perm === 'granted' ? 'Benachrichtigungen erneut einschalten' : 'Benachrichtigungen einschalten'}</button></div>
-    <div class="ch" data-prefs>${[['pages','Neue Seiten der Familie'],['likes','Herzen, Smileys und Kommentare'],['videos','Video-Antworten'],['reminder','Morgens an meine Seite erinnern'],['streak','Warnen, bevor ein Herz verblasst']].map(([k,l]) => `<button type="button" data-pref="${k}" class="${push[k] !== false ? 'sel' : ''}">${push[k] !== false ? '✓ ' : ''}${l}</button>`).join('')}
+    <div class="ch" data-prefs>${[['pages','Neue Seiten von Familie und Freunden'],['likes','Herzen, Smileys und Kommentare'],['videos','Video-Antworten'],['reminder','Morgens an meine Seite erinnern'],['streak','Warnen, bevor ein Herz verblasst']].map(([k,l]) => `<button type="button" data-pref="${k}" class="${push[k] !== false ? 'sel' : ''}">${push[k] !== false ? '✓ ' : ''}${l}</button>`).join('')}
     <button type="button" data-quiet class="${prefs.quiet !== false ? 'sel' : ''}">${prefs.quiet !== false ? '✓ ' : ''}Nachtruhe 21 bis 8 Uhr</button></div>`
-    : '<p>Benachrichtigungen gibt es, sobald die Familien-Verbindung eingerichtet ist.</p>'}</div>
+    : '<p>Benachrichtigungen gibt es, sobald die Verbindung eingerichtet ist.</p>'}</div>
   <div class="set"><h2>MeinTag auf den Home-Bildschirm</h2>${standalone() ? '<p class="ok">MeinTag ist installiert.</p>' : isIOS()
     ? '<ol class="steps"><li>Diese Seite in <b>Safari</b> öffnen.</li><li>Unten auf das <b>Teilen-Symbol</b> tippen (Quadrat mit Pfeil nach oben).</li><li><b>„Zum Home-Bildschirm“</b> wählen und „Hinzufügen“ tippen.</li></ol>'
     : `<p>Dann öffnet sich MeinTag wie eine App, auch ohne Internet.</p><div class="up"><button type="button" class="btn2" data-install>Jetzt installieren</button></div><p class="soft">Falls der Knopf nichts tut: im Browser-Menü (⋮) „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.</p>`}</div>
@@ -43,7 +43,7 @@ export async function renderSettings(root, {applyLook, swReg}) {
     <div class="up"><button type="button" class="btn2" data-backup>Sicherung herunterladen</button><label class="btn2 gr">Sicherung einspielen<input type="file" accept=".json,application/json" data-restore></label></div></div>
   ${cloud ? `<div class="set"><h2>Ihr Konto</h2><p>Angemeldet als <b>${esc(social.email())}</b></p>
     <div class="up"><button type="button" class="btn2 gr" data-pwchange>Passwort ändern</button><button type="button" class="btn2 gr" data-signout>Abmelden</button></div></div>` : ''}
-  <p class="note">MeinTag · Version 1.1 · Ihre Daten bleiben auf diesem Gerät${cloud ? ' und werden nur mit verbundener Familie geteilt' : ''}.</p>`;
+  <p class="note">MeinTag · Version 1.1 · Ihre Daten bleiben auf diesem Gerät${cloud ? ' und werden nur mit verbundenen Personen geteilt' : ''}.</p>`;
 
   root.oninput = e => { if (e.target.id === 'sName') { S.name = e.target.value.trim().slice(0, 30); clearTimeout(root._t); root._t = setTimeout(async () => { await saveSettings(); if (cloud) social.saveProfile(); }, 500); } };
   root.onchange = async e => { if (!e.target.hasAttribute('data-restore')) return; const f = e.target.files?.[0]; if (!f) return;

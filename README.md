@@ -1,16 +1,16 @@
 # MeinTag
 
-Seniorenfreundliche Web-App: Jeden Tag eine bunte Seite aus Kacheln gestalten, mit der Familie teilen und alles in einem großen Kalender aufbewahren.
+Seniorenfreundliche Web-App: Jeden Tag eine bunte Seite aus Kacheln gestalten, mit Familie und Freunden teilen und alles in einem großen Kalender aufbewahren.
 Läuft im Browser und lässt sich auf iPhone und Android **zum Home-Bildschirm hinzufügen** (PWA) – dann startet sie wie eine App, auch offline.
 
 ## Was MeinTag kann
 
-- **Tagesseite** mit 10 Kacheln, die immer gefüllt sind, und beliebig vielen weiteren: Fotos (bis 5, mit Collage), Status, Kalenderspruch, Lied des Tages (YouTube-Link), Was koche ich heute, Spruch zum Schmunzeln, Wetter und Stimmung, Video, Gruß an die Familie, Früher-Foto, Rätsel, Gartentipp, Termin, Wasser, Lesetipp, Haustier.
+- **Tagesseite** mit 10 Kacheln, die immer gefüllt sind, und beliebig vielen weiteren: Fotos (bis 5, mit Collage), Status, Kalenderspruch, Lied des Tages (YouTube-Link), Was koche ich heute, Spruch zum Schmunzeln, Wetter und Stimmung, Video, Gruß an Familie und Freunde, Früher-Foto, Rätsel, Gartentipp, Termin, Wasser, Lesetipp, Haustier.
 - **Kalenderspruch**: jeden Tag automatisch ein neuer (150 Sprüche); selbst eintippen, aus der Liste wählen oder zufällig ziehen.
 - **7 Designs per Knopfdruck**: Klassisch, 70er, 80er, Industrial, Weihnachten, Maritim, Blumenwiese. Schrift in drei Größen.
 - **Video beschriften**: Text, Datum, Symbole und gemeinfreie Melodien; ergibt ein neues Video zum Teilen.
-- **Familie**: Seiten der Familie ansehen, mit Herz und Smileys reagieren, kommentieren und mit einer **Video-Antwort (bis 10 Sekunden)** antworten. **Herz-Serien** für tägliches Reagieren. Im Reiter **Freunde & Familie** sieht man alle Verbundenen und bestimmt, wer die eigenen Seiten sehen darf.
-- **Seite veröffentlichen:** Die Tagesseite bleibt ein Entwurf, bis man „Jetzt für die Familie veröffentlichen“ tippt; erst dann sehen es die anderen und bekommen eine Nachricht.
+- **Familie**: Seiten der Familie ansehen, mit Herz und Smileys reagieren, kommentieren und mit einer **Video-Antwort (bis 10 Sekunden)** antworten. **Herz-Serien** für tägliches Reagieren. Im Reiter **Familie & Freunde** sieht man alle Verbundenen und bestimmt, wer die eigenen Seiten sehen darf.
+- **Seite veröffentlichen:** Die Tagesseite bleibt ein Entwurf, bis man „Jetzt für Familie und Freunde veröffentlichen“ tippt; erst dann sehen es die anderen und bekommen eine Nachricht.
 - **Kalender-Archiv**: jede Seite wird gespeichert. Suche nach Datum, Tages-, Wochen-, Monats- und Jahresansicht; Videos erscheinen als Vorschaubild mit dem Vermerk „Video“.
 - **Zusammenfassungen** für Woche, Monat und Jahr als **Bild (JPG)** oder **PDF-Heft** zum Herunterladen oder Teilen.
 - **Als Bild teilen** – z. B. in den WhatsApp-Status.
@@ -18,7 +18,7 @@ Läuft im Browser und lässt sich auf iPhone und Android **zum Home-Bildschirm h
 - **Sicherung** aller Seiten, Fotos und Videos als Datei.
 - **Anmelden mit E-Mail und Passwort.** Neue Leute kommen nur mit einer **Einladung (QR-Code oder Link)** dazu, die der Ersteller in den Einstellungen macht. Wer eingeladen wird, ist gleich mit ihm verbunden. Passwort vergessen? Der Ersteller gibt unter „Mitglieder“ ein neues.
 
-Ohne Server läuft MeinTag vollständig auf dem Gerät und zeigt im Bereich „Familie“ eine Beispiel-Familie. Mit dem Server (Cloudflare, kostenloser Rahmen, kein Google-Konto nötig) sind Familien verbunden.
+Ohne Server läuft MeinTag vollständig auf dem Gerät und zeigt im Bereich „Herzen“ ein paar Beispielpersonen. Mit dem Server (Cloudflare, kostenloser Rahmen, kein Google-Konto nötig) sind Familie und Freunde verbunden.
 
 ## Einrichten
 
@@ -29,7 +29,7 @@ Schritt für Schritt: [docs/EINRICHTUNG.md](docs/EINRICHTUNG.md). Kurz:
 
 ## Lokal ausprobieren
 
-Nur die App (mit Beispiel-Familie):
+Nur die App (mit Beispielpersonen):
 ```
 cd public && python3 -m http.server 8080
 ```
@@ -45,7 +45,7 @@ npx wrangler dev --local        # http://localhost:8787
 | Ordner/Datei | Inhalt |
 |---|---|
 | `public/` | die Web-App (ohne Build-Schritt): `index.html`, `app.css`, `sw.js` (offline + Push), `manifest.webmanifest` |
-| `public/js/` | `main.js` Start und Navigation · `page.js` Tagesseite · `tiles.js` Kacheln · `editor.js` Bearbeiten, Collage, Video-Studio · `media.js` Fotos, Videos, Aufnahme · `social.js` Herzen-Reiter, Reaktionen · `friends.js` Freunde & Familie · `cloud.js` Verbindung zum Server · `auth.js` Anmelden und Einladungen · `calendar.js` Kalender · `summary.js` JPG/PDF · `settings.js` Einstellungen · `db.js` Speicher (IndexedDB) |
+| `public/js/` | `main.js` Start und Navigation · `page.js` Tagesseite · `tiles.js` Kacheln · `editor.js` Bearbeiten, Collage, Video-Studio · `media.js` Fotos, Videos, Aufnahme · `social.js` Herzen-Reiter, Reaktionen · `friends.js` Familie & Freunde · `cloud.js` Verbindung zum Server · `auth.js` Anmelden und Einladungen · `calendar.js` Kalender · `summary.js` JPG/PDF · `settings.js` Einstellungen · `db.js` Speicher (IndexedDB) |
 | `public/vendor/` | html2canvas, jsPDF, QR-Code – lokal, damit die App offline läuft |
 | `worker/src/index.ts` | Server (Cloudflare Worker): Anmeldung, Einladungen, Familie, Reaktionen, Herz-Serien, Fotos/Videos, stündlicher Zeitplan |
 | `worker/src/push.ts` | Web-Push (RFC 8291, VAPID) ohne Google |

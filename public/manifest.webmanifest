@@ -1,7 +1,7 @@
 {
   "name": "MeinTag",
   "short_name": "MeinTag",
-  "description": "Jeden Tag eine schöne Seite – für die Familie, mit Kalender und Erinnerungen.",
+  "description": "Jeden Tag eine schöne Seite – für Familie und Freunde, mit Kalender und Erinnerungen.",
   "lang": "de",
   "start_url": "./#heute",
   "scope": "./",

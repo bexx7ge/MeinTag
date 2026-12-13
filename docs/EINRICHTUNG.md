@@ -43,16 +43,16 @@ Im Repository **Settings → Secrets and variables → Actions**:
    **Das erste Konto wird der Ersteller** – machen Sie das gleich nach der Einrichtung.
 3. **Einstellungen → Personen zu MeinTag einladen:** Namen eintragen, **Einladung mit QR-Code erstellen**. QR-Code zeigen, per WhatsApp schicken oder als Bild speichern. Jede Einladung gilt für eine Person und 30 Tage.
 
-Wer die Einladung öffnet, legt ein Konto mit E-Mail und Passwort an und ist automatisch mit Ihnen verbunden. Untereinander verbinden sich Mitglieder mit ihrem Familien-Code (Einstellungen → Familie verbinden).
+Wer die Einladung öffnet, legt ein Konto mit E-Mail und Passwort an und ist automatisch mit Ihnen verbunden. Untereinander verbinden sich Mitglieder mit ihrem Verbindungs-Code (Reiter „Familie & Freunde“).
 
 ## Gut zu wissen
 
 - **Passwort vergessen:** Unter **Einstellungen → Mitglieder** geben Sie der Person ein neues Passwort und sagen es ihr. Sie ändert es danach unter „Ihr Konto". (Es werden keine E-Mails verschickt, MeinTag braucht keinen Mail-Dienst.)
 - **iPhone:** Benachrichtigungen gehen erst, wenn MeinTag über Safari → Teilen → „Zum Home-Bildschirm" hinzugefügt ist.
 - **Speicher-Grenze:** MeinTag nimmt keine neuen Fotos und Videos mehr an, wenn zusammen 8 GB erreicht sind. So bleiben Sie immer unter den 10 GB, die bei Cloudflare kostenlos sind. Zusätzlich können Sie in Cloudflare unter *Notifications → Add → Billing → Usage-based billing* eine E-Mail-Warnung einrichten.
-- **Kosten:** Cloudflare Workers (100.000 Aufrufe am Tag), Datenbank (5 GB) und Speicher (10 GB) sind im kostenlosen Rahmen. Das reicht für eine große Familie. Es gibt keine Pause bei Nichtbenutzung.
+- **Kosten:** Cloudflare Workers (100.000 Aufrufe am Tag), Datenbank (5 GB) und Speicher (10 GB) sind im kostenlosen Rahmen. Das reicht für eine große Familie mit Freunden. Es gibt keine Pause bei Nichtbenutzung.
 - **Eigene Adresse** (z. B. meintag.de): in Cloudflare unter Workers & Pages → meintag → Settings → Domains & Routes.
-- **Datenschutz:** Fotos und Videos sind nur für verbundene Familie abrufbar; Passwörter werden schon auf dem Handy umgerechnet und nie im Klartext gespeichert.
+- **Datenschutz:** Fotos und Videos sind nur für verbundene Personen abrufbar; Passwörter werden schon auf dem Handy umgerechnet und nie im Klartext gespeichert.
 
 ## Wenn etwas nicht klappt
 

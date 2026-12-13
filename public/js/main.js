@@ -44,7 +44,7 @@ async function boot() {
   const hello = await fetch('/api/hello', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => 'offline');
   if (hello && hello !== 'offline' && hello.app === 'meintag' || (hello === 'offline' && await db.get('kv', 'cloud').catch(() => false))) {
     try { const {connect} = await import('./cloud.js'); const c = await connect(hello, () => S.name, n => { S.name = n; saveSettings(); }); setSocial(c); onDaySaved((day, rec) => { if (rec.published) c.syncDay(day, rec); }); }
-    catch (e) { console.warn(e); toast('Familie gerade nicht erreichbar – MeinTag läuft trotzdem.'); }
+    catch (e) { console.warn(e); toast('Der Server ist gerade nicht erreichbar – MeinTag läuft trotzdem.'); }
   }
   initPage();
   initCalendar(day => { setDay(day); show('heute'); });
