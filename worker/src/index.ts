@@ -161,7 +161,7 @@ async function notify(env: Env, uid: string, kind: Kind, title: string, body: st
     if (!m) return 0;
     const s = JSON.parse(m.settings || "{}") as Record<string, any>;
     if ((s.push ?? {})[kind] === false) return 0;
-    if (s.quiet !== false) {
+    if (s.quiet === true) { // Nachtruhe ist nur aktiv, wenn die Person sie selbst eingeschaltet hat
       const h = berlin(new Date(), s.timeZone || TZ).hour, from = s.quietFrom ?? 21, to = s.quietTo ?? 8;
       if (from > to ? h >= from || h < to : h >= from && h < to) return 0;
     }

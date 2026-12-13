@@ -41,7 +41,7 @@ export async function renderSettings(root, {applyLook, swReg}) {
     ${isIOS() && !standalone() ? '<p class="warn">Auf dem iPhone gehen Benachrichtigungen erst, wenn MeinTag zum Home-Bildschirm hinzugefügt ist (siehe unten).</p>' : ''}
     <div class="up"><button type="button" class="btn2" data-push>${perm === 'granted' ? 'Benachrichtigungen erneut einschalten' : 'Benachrichtigungen einschalten'}</button></div>
     <div class="ch" data-prefs>${[['pages','Neue Seiten von Familie und Freunden'],['likes','Herzen, Smileys und Kommentare'],['videos','Video-Antworten'],['reminder','Morgens an meine Seite erinnern'],['streak','Warnen, bevor ein Stern verblasst']].map(([k,l]) => `<button type="button" data-pref="${k}" class="${push[k] !== false ? 'sel' : ''}">${push[k] !== false ? '✓ ' : ''}${l}</button>`).join('')}
-    <button type="button" data-quiet class="${prefs.quiet !== false ? 'sel' : ''}">${prefs.quiet !== false ? '✓ ' : ''}Nachtruhe 21 bis 8 Uhr</button></div>`
+    <button type="button" data-quiet class="${prefs.quiet === true ? 'sel' : ''}">${prefs.quiet === true ? '✓ ' : ''}Nachtruhe 21 bis 8 Uhr</button></div>`
     : '<p>Benachrichtigungen gibt es, sobald die Verbindung eingerichtet ist.</p>'}</div>
   ${cloud ? `<div class="set"><h2>Vergangene Tage für andere sichtbar</h2><p>Mit <b>NEIN</b> sehen Familie und Freunde nur Ihre Seite von heute und gestern. Ältere Tage sehen nur Sie selbst im Kalender.</p>
     <div class="up"><button type="button" class="btn2 ${prefs.pastVisible ? 'ok2' : 'rd'}" data-past="${prefs.pastVisible ? 1 : 0}" aria-pressed="${prefs.pastVisible ? 'true' : 'false'}">${prefs.pastVisible ? 'JA' : 'NEIN'}</button></div></div>` : ''}
@@ -65,7 +65,7 @@ export async function renderSettings(root, {applyLook, swReg}) {
     if (b.dataset.look) { await applyLook(b.dataset.look); $$('.sw button', root).forEach(x => x.classList.toggle('sel', x === b)); toast('Design geändert'); }
     if (b.hasAttribute('data-push')) { try { await social.enablePush(await swReg()); toast('Benachrichtigungen sind eingeschaltet'); renderSettings(root, {applyLook, swReg}); } catch (err) { toast(err.message || 'Das hat nicht geklappt.'); } }
     if (b.dataset.pref) { push[b.dataset.pref] = push[b.dataset.pref] === false; await social.setPushPrefs({push}); renderSettings(root, {applyLook, swReg}); }
-    if (b.hasAttribute('data-quiet')) { await social.setPushPrefs({quiet: prefs.quiet === false, quietFrom: 21, quietTo: 8, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin'}); renderSettings(root, {applyLook, swReg}); }
+    if (b.hasAttribute('data-quiet')) { await social.setPushPrefs({quiet: prefs.quiet !== true, quietFrom: 21, quietTo: 8, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin'}); renderSettings(root, {applyLook, swReg}); }
     if (b.hasAttribute('data-install')) { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; renderSettings(root, {applyLook, swReg}); } else toast('Bitte im Browser-Menü „App installieren“ wählen.'); }
     if (b.hasAttribute('data-invite')) { b.disabled = true; try { const n = $('#sInvName').value.trim(); const code = await social.createInvite(n); showInvite(code, n); renderSettings(root, {applyLook, swReg}); } catch (err) { b.disabled = false; toast('Die Einladung hat nicht geklappt.'); } }
     if (b.dataset.showinv) showInvite(b.dataset.showinv, b.dataset.n);
