@@ -4,9 +4,6 @@ import {EVENTS, byId, pickDefault, fmtDate, yearsAgo} from './history.js';
 import {ico, scene, sepia, plate, vinyl, W, M, pet, filmPic, glass, SPRUECHE, STATUS, LIEDER, GERICHTE, MEMES, WETTER, STIMMUNG, GRUESSE, RAETSEL, GARTEN, TERMINE, BUECHER} from './content.js';
 
 export const ytSearch = (t, a) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(t + ' ' + a);
-/** Video id from a YouTube link (watch, youtu.be, shorts, embed), or ''. */
-export const ytId = u => { const m = String(u || '').match(/^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i); return m ? m[1] : ''; };
-export const CLIP_SEARCH = [['Lustige Tiere', 'lustige Tiere Video'], ['Katzen', 'lustige Katzen Video'], ['Hunde', 'lustige Hunde Video'], ['Comedy', 'Comedy Sketch deutsch'], ['Kinder und Babys', 'lustige Babys Video'], ['Natur', 'schöne Natur Tiere Video']];
 export const safeYt = u => /^https:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(u || '') ? u : '';
 
 /* Collage layouts: [x, y, w, h] boxes in a 4:3 frame, three per photo count. */
@@ -67,9 +64,6 @@ export const T = {
  nachricht:{n:'Meine Nachricht des Tages', i:'news', f:[{k:'nw',t:'news',l:'Nachricht'}],
   r:v=>{ const n = v.nw; if (!n) return `<div class="addbig"><span>＋</span>Nachricht auswählen</div>`;
     return `<p class="big">${esc(n.t)}</p>${n.s ? `<p class="mid">${esc(n.s)}</p>` : ''}<div class="soft">Quelle: tagesschau.de${n.d ? ' · ' + esc(new Date(n.d).toLocaleDateString('de-DE', {day:'numeric', month:'long'})) : ''}</div>${/^https:\/\/(www\.)?tagesschau\.de\//.test(n.u||'') ? `<a class="lnk noex" href="${esc(n.u)}" target="_blank" rel="noopener">Ganzen Artikel lesen</a>` : ''}`; }},
- clip:{n:'Mein Clip des Tages', i:'film', f:[{k:'cap',t:'text',l:'Wie heißt der Clip? (zum Beispiel „Die Katze und die Gurke“)',def:()=>'Lustiger Clip des Tages'},{k:'url',t:'clip',l:'YouTube-Link'}],
-  r:v=>{ const id = ytId(v.url); if (!id) return `<div class="addbig"><span>＋</span>Clip auswählen</div>`;
-    return `<p class="big">${esc(v.cap)}</p><button type="button" class="btn2 big" data-yt="${id}">▶ Clip abspielen</button><a class="lnk noex" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">Auf YouTube öffnen</a>`; }},
  raetsel:{n:'Rätsel des Tages', i:'puzzle', f:[{k:'pick',t:'choice',l:'Rätsel auswählen',opts:RAETSEL.map(r=>r[0])}],
   r:v=>`<p class="mid">${esc(RAETSEL[v.pick][0])}</p><div>Lösung: <span class="flip">${esc(RAETSEL[v.pick][1])}</span></div>`},
  garten:{n:'Gartentipp', i:'leaf', f:[{k:'pick',t:'choice',l:'Tipp auswählen',opts:GARTEN,def:c=>c.date.getMonth()}],
@@ -103,7 +97,6 @@ export function resolve(slot, c, idx) {
     else if (f.t==='photos') { x = Array.isArray(x) ? x : []; v.lay = +data.lay||0; v.frame = data.frame==null ? 0 : +data.frame; }
     else if (f.t==='countdown') x = (x && typeof x==='object') ? {on:!!x.on, title:String(x.title||'').slice(0,60), date:String(x.date||'')} : {on:false, title:'', date:''};
     else if (f.t==='memegen') x = typeof x === 'string' ? x : '';
-    else if (f.t==='clip') x = ytId(x) ? String(x).slice(0, 200) : '';
     else if (f.t==='news') x = (x && typeof x==='object' && x.t) ? {t:String(x.t).slice(0,160), s:String(x.s||'').slice(0,300), u:String(x.u||''), d:String(x.d||'').slice(0,25)} : null;
     else if (f.t==='event') { v.evDate = c.date; x = byId(x) || pickDefault(c); }
     v[f.k] = x;
@@ -125,6 +118,7 @@ export function facts(rec) {
     if ((s.type==='kochen' || s.type==='frueher' || s.type==='tier') && v.img) out.photos.push(v.img);
     if (s.type==='ausflug') { out.photos.push(...v.imgs); if (d.vid && !out.video) { out.video = d.vid; out.videoThumb = d.thumb; } }
     if (s.type==='video' && d.vid) { out.video = d.vid; out.videoThumb = d.thumb; }
+    if (!T[s.type]) return;
     if (s.type==='meme' && d.mm) out.photos.push(d.mm);
     if (s.type==='status') out.status = v.own || STATUS[v.pick];
     if (s.type==='spruch') out.quote = v.own || SPRUECHE[v.pick];

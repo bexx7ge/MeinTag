@@ -4,7 +4,6 @@ import {ico, SPRUECHE} from './content.js';
 import {T, resolve, ctxFor, LAYOUTS, FRAMES, rects} from './tiles.js';
 import * as db from './db.js';
 import {social} from './social.js';
-import {CLIP_SEARCH, ytId, ytSearch} from './tiles.js';
 import {memeStudio} from './meme.js';
 import {listEvents, fmtDate, TOPICS} from './history.js';
 import {shrink, collageCanvas, videoThumb, drawOverlay, burn, playMelody, TEXTS, STICK, MEL, MEL_GROUPS} from './media.js';
@@ -43,12 +42,6 @@ export async function editTile(day, rec, i, save) {
       <h3>Aktuelle Nachrichten zum Auswählen (Quelle: tagesschau.de)</h3>${news.length ? `<div class="ch list">${news.map((n, ni) => `<button type="button" data-news="${ni}" class="${cur && cur.t===n.t?'sel':''}">${esc(n.t)}</button>`).join('')}</div>` : '<p class="soft">Gerade lassen sich keine Nachrichten abrufen. Bitte später noch einmal öffnen.</p>'}
       ${cur ? '<div class="up"><button type="button" class="btn2 gr" data-clear="nw">Nachricht entfernen</button></div>' : ''}
       <p class="soft">Es erscheinen nur Überschrift und der erste Satz. Der ganze Artikel steht auf tagesschau.de.</p>`; }
-    if (f.t==='clip') return `<h3>1. Einen Clip suchen</h3><p class="soft">Tippen Sie auf ein Thema. YouTube öffnet sich in einem neuen Fenster.</p><div class="ch">${CLIP_SEARCH.map(([l, q]) => `<a class="chlink" href="${esc(ytSearch(q, ''))}" target="_blank" rel="noopener">${esc(l)}</a>`).join('')}</div>
-      <h3>2. Link kopieren</h3><p class="soft">Beim Clip auf „Teilen“ und dann auf „Link kopieren“ tippen. Dann zurück zu MeinTag.</p>
-      <h3><label for="clipU">3. Link hier einfügen</label></h3><input type="text" id="clipU" data-clip value="${esc(s.data.url||'')}" placeholder="https://www.youtube.com/watch?v=…" inputmode="url" autocomplete="off">
-      <p class="soft" id="clipOk">${v.url ? '✓ Der Clip ist eingetragen.' : 'Noch kein gültiger YouTube-Link.'}</p>
-      ${v.url ? '<div class="up"><button type="button" class="btn2 gr" data-clear="url">Clip entfernen</button></div>' : ''}`;
-    if (f.t==='memegen') return `<h3>Oder selbst ein Meme gestalten</h3><div class="up"><button type="button" class="btn2" data-memegen>🎨 Eigenes Meme gestalten</button>${s.data.mm?'<button type="button" class="btn2 gr" data-clear="mm">Eigenes Meme entfernen</button>':''}</div>${s.data.mm?'<p class="soft">Ihr eigenes Meme wird angezeigt. Mit „entfernen“ kommt das Bild aus der Liste wieder.</p>':''}`;
     if (f.t==='photo') return `<h3>${esc(f.l)}</h3><div class="up"><label>${ico('camera')}Foto wählen<input type="file" accept="image/*" data-photo="${f.k}"></label>${s.data[f.k]?`<button type="button" class="btn2 gr" data-clear="${f.k}">Foto entfernen</button>`:''}</div>`;
     if (f.t==='video') return `<h3>${esc(f.l)}</h3><div class="up"><label>${ico('film')}${s.data.vid?'Anderes Video wählen':'Video wählen'}<input type="file" accept="video/*" data-video></label>${s.data.vid?`<button type="button" class="btn2" data-studio>Beschriften: Text, Symbole, Musik</button><button type="button" class="btn2 gr" data-vsave>Video speichern</button><button type="button" class="btn2 gr" data-clear="vid">Video entfernen</button>`:''}</div>`;
     if (f.t==='photos') { const imgs = v.imgs, n = imgs.length, MX = f.max || 5;
@@ -93,8 +86,8 @@ export async function editTile(day, rec, i, save) {
     if (b.hasAttribute('data-reset')) { s.data = {}; toast('Vorschlag wiederhergestellt'); return again(); }
     if (b.hasAttribute('data-remove')) { rec.slots.splice(i, 1); await save(); closeDlg(); toast('Kachel entfernt'); }
   };
-  dlg.oninput = e => { if (e.target.hasAttribute('data-clip')) { const u = e.target.value.trim(); if (ytId(u)) { s.data.url = u; $('#clipOk').textContent = '✓ Der Clip ist eingetragen.'; clearTimeout(dlg._t); dlg._t = setTimeout(save, 400); } else $('#clipOk').textContent = u ? 'Das ist kein gültiger YouTube-Link.' : 'Noch kein gültiger YouTube-Link.'; return; }
-    const cdk = e.target.dataset.cd; if (cdk) { s.data.cd = {...resolve(s, c, i).cd, [cdk]: e.target.value}; clearTimeout(dlg._t); dlg._t = setTimeout(save, 400); return; }
+  dlg.oninput = e => {
+   const cdk = e.target.dataset.cd; if (cdk) { s.data.cd = {...resolve(s, c, i).cd, [cdk]: e.target.value}; clearTimeout(dlg._t); dlg._t = setTimeout(save, 400); return; }
     const k = e.target.dataset.k; if (k && e.target.type==='text') { s.data[k] = e.target.value; clearTimeout(dlg._t); dlg._t = setTimeout(save, 400); } };
   dlg.onchange = async e => {
     const inp = e.target; if (inp.hasAttribute('data-evdate')) { evf.date = inp.value; return again(); }

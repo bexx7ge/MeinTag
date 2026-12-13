@@ -10,11 +10,6 @@ import {renderSettings} from './settings.js';
 import {renderFriends} from './friends.js';
 
 const SIZES = [['Normal','18px'],['Groß','21px'],['Sehr groß','25px']];
-// Clips laufen erst nach dem Antippen, direkt von YouTube (offizieller Einbettungs-Player, nichts wird bei uns gespeichert)
-document.addEventListener('click', e => { const b = e.target.closest('[data-yt]'); if (!b) return; e.preventDefault(); e.stopPropagation();
-  const f = document.createElement('iframe'); f.className = 'ytf'; f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(b.dataset.yt)}?autoplay=1&rel=0&playsinline=1`;
-  f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.title = 'Clip';
-  b.replaceWith(f); }, true);
 const VIEWS = {heute:'#vHeute', familie:'#vFam', freunde:'#vFr', kalender:'#vCal', einstellungen:'#vSet'};
 let swRegP = null;
 
