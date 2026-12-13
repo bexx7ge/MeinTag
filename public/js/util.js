@@ -19,7 +19,7 @@ export const WD = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 export const weekStart = k => { const d = parseKey(k); const wd = (d.getDay()+6)%7; d.setDate(d.getDate()-wd); return key(d); };
 export const weekNo = k => { const d = parseKey(k); d.setDate(d.getDate() + 3 - (d.getDay()+6)%7); const w1 = new Date(d.getFullYear(),0,4); return 1 + Math.round(((d - w1)/864e5 - 3 + (w1.getDay()+6)%7)/7); };
 
-export const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.4C1 8 3 4.5 6.6 4.5c2 0 3.6 1.1 5.4 3.2 1.8-2.1 3.4-3.2 5.4-3.2C21 4.5 23 8 21.5 11.6 19.5 16.4 12 21 12 21z" fill="#e0245e"/><path d="M7 7.3c-1.6.3-2.6 1.9-2.1 3.6" stroke="#ff9ab8" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>'; // das Herz der Serie
+export const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z" fill="#f5b400" stroke="#c98a00" stroke-width="1.2" stroke-linejoin="round"/></svg>'; // der Stern der Serie
 
 export function toast(t) {
   const e = $('#toast'); e.textContent = t; e.classList.add('on');

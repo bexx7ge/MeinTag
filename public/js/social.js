@@ -36,7 +36,7 @@ export function demoSocial(getName) {
     if (owner === 'sabine') { out.emojis['❤️'] = ['Lukas']; out.comments.push({name:'Lukas', text:'Bin dabei!'}); }
     return out; };
   const touch = async fid => { await load(); const a = bump(st.f[fid]), b = bump(st.me); await keep();
-    if (b) toast(`Ihr Herz leuchtet: ${st.me.n} ${st.me.n===1?'Tag':'Tage'} in Folge!`); else if (a) toast(`Herz mit ${FRIENDS.find(f => f.id===fid).name}: ${st.f[fid].n}`); };
+    if (b) toast(`Ihr Stern leuchtet: ${st.me.n} ${st.me.n===1?'Tag':'Tage'} in Folge!`); else if (a) toast(`Stern mit ${FRIENDS.find(f => f.id===fid).name}: ${st.f[fid].n}`); };
   return {
     mode:'demo',
     myPageId: day => `me_${day}`,
@@ -83,14 +83,14 @@ export async function reactBox(pageId, el, {own = false} = {}) {
 /* ---------- Family view ---------- */
 export async function renderFamily(root, day) {
   const me = await social.streak();
-  const msg = me.s==='ok' ? 'Prima! Ihr Herz hat heute schon Zuwendung bekommen.' : me.s==='warn' ? 'Heute noch eine Seite liken, kommentieren oder mit Smiley versehen – sonst verblasst Ihr Herz.' : 'Reagieren Sie heute auf eine Seite, dann bekommen Sie ein neues Herz.';
+  const msg = me.s==='ok' ? 'Prima! Sie haben heute Ihren Stern verdient.' : me.s==='warn' ? 'Heute noch eine Seite liken, kommentieren oder mit Smiley versehen – sonst verblasst Ihr Stern.' : 'Reagieren Sie heute auf eine Seite, dann verdienen Sie sich Ihren Stern für heute.';
   const feed = await social.feed(day);
-  root.innerHTML = `<div class="streak"><div class="bigf ${me.s==='off'?'flame off':''}">${FLAME}</div><div class="grow"><div class="num">${me.n} ${me.n===1?'Tag':'Tage'}</div><div class="mid">Ihre Herz-Serie</div><div>${msg}</div></div><div class="ms">${MILES.map(([n,l]) => `<span class="${me.n>=n?'got':''}">${l}</span>`).join('')}</div></div>
+  root.innerHTML = `<div class="streak"><div class="bigf ${me.s==='off'?'flame off':''}">${FLAME}</div><div class="grow"><div class="num">${me.n} ${me.n===1?'Tag':'Tage'}</div><div class="mid">Ihre Sterne-Serie</div><div>${msg}</div></div><div class="ms">${MILES.map(([n,l]) => `<span class="${me.n>=n?'got':''}">${l}</span>`).join('')}</div></div><div class="howstar"><b>So bekommen Sie Ihren Stern:</b> Reagieren Sie heute auf eine Seite aus Ihrer Familie oder von Ihren Freunden, mit einem Herz, einem Smiley, einem Kommentar oder einer Video-Antwort. Das genügt für einen Stern am Tag. Reagieren Sie an mehreren Tagen hintereinander, wächst Ihre Sterne-Serie. Lassen Sie einen Tag aus, beginnt sie von vorn.</div>
     <div class="days"><button type="button" class="b" data-fd="-1">◀ Vortag</button><b class="dlabel">${esc(fmtLong(day))}</b><button type="button" class="b" data-fd="1" ${day>=todayK()?'disabled':''}>Folgetag ▶</button></div>
     ${feed.length ? '' : `<div class="empty"><p class="big">Noch niemand verbunden.</p><p>Im Reiter <b>Familie &amp; Freunde</b> finden Sie Ihren Verbindungs-Code und können sich verbinden.</p></div>`}
     ${feed.map((p, i) => `<section class="fr" data-look="${esc(p.look||'klassik')}" data-i="${i}"><div class="hd"><div class="in"><h2>${esc(p.name)}</h2><span class="dt">${esc(p.rel||'')}${p.flame?` <span class="flame ${p.flame.s==='off'?'off':''}" title="Herz">${FLAME}${p.flame.n}</span>`:''}</span></div></div>
       ${p.slots ? `<div class="grid">${p.slots.map((s, j) => tileHTML(s, j, ctxFor(day, id => p.media[id] || '', {live:true}), false)).join('')}</div>` : `<p class="empty">${esc(p.name)} hat für diesen Tag noch keine Seite.</p>`}
-      ${p.slots && p.flame?.s==='warn' ? `<div class="warn">Das Herz mit ${esc(p.name)} verblasst heute, wenn Sie nicht reagieren.</div>` : ''}
+      ${p.slots && p.flame?.s==='warn' ? `<div class="warn">Der Stern mit ${esc(p.name)} verblasst heute, wenn Sie nicht reagieren.</div>` : ''}
       ${p.slots ? `<div class="acts" data-rx="${esc(p.pageId)}"></div>` : ''}</section>`).join('')}
     ${social.mode==='demo' ? '<p class="note">Beispielpersonen: So sieht es aus, sobald Ihre Familie verbunden ist (Reiter Familie &amp; Freunde).</p>' : ''}`;
   // seed shift so sample pages differ from each other

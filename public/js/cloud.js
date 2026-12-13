@@ -68,7 +68,7 @@ export async function connect(hello, getName, setName = () => {}) {
   }
 
   const local = (await db.get('kv', 'cloudStreak')) || {n: 0, last: ''};
-  async function fed() { if (bump(local)) { await db.put('kv', 'cloudStreak', local); toast(`Ihr Herz leuchtet: ${local.n} ${local.n === 1 ? 'Tag' : 'Tage'} in Folge!`); } }
+  async function fed() { if (bump(local)) { await db.put('kv', 'cloudStreak', local); toast(`Ihr Stern leuchtet: ${local.n} ${local.n === 1 ? 'Tag' : 'Tage'} in Folge!`); } }
   const errText = {code_unknown: 'Diesen Code gibt es nicht. Bitte noch einmal prüfen.', own_code: 'Das ist Ihr eigener Code.'};
   const mapMedia = m => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => [k, mediaUrl(v)]));
 

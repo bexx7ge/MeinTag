@@ -31,7 +31,7 @@ async function show(view) {
   if (view === 'einstellungen') await renderSettings($('#vSet'), {applyLook, swReg: () => swRegP});
   updateFlame();
 }
-async function updateFlame() { try { const f = await social.streak(); $('#navFlame').innerHTML = `<span class="flame ${f.s==='off'?'off':''}">${FLAME}</span>`; $('#navFlame').title = `Herz: ${f.n} Tage`; } catch (e) {} }
+async function updateFlame() { try { const f = await social.streak(); $('#navFlame').innerHTML = `<span class="flame ${f.s==='off'?'off':''}">${FLAME}</span>`; $('#navFlame').title = `Stern: ${f.n} Tage`; } catch (e) {} }
 
 async function boot() {
   await loadSettings(); applySize(); $('#app').dataset.look = S.look;

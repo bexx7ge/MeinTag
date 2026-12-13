@@ -115,7 +115,7 @@ async function canSee(env: Env, me: Member, owner: string) {
 const bodyJson = async (req: Request) => { try { return (await req.json()) as any; } catch { throw bad("bad_request"); } };
 const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
 
-// ---------- Herz-Serien und Benachrichtigungen ----------
+// ---------- Sterne-Serien und Benachrichtigungen ----------
 async function activity(env: Env, me: Member, pageId: string, kind: "reaction" | "comment" | "video", extra: string) {
   const today = berlin().day, owner = ownerOf(pageId), st: D1PreparedStatement[] = [];
   st.push(env.DB.prepare("update members set streak_count = ?, streak_last = ? where id = ?").bind(bump(me.streak_count, me.streak_last, today), today, me.id));
@@ -169,7 +169,7 @@ async function notify(env: Env, uid: string, kind: Kind, title: string, body: st
   } catch (e) { console.warn("notify", String(e)); return 0; }
 }
 
-/** Stündlich: 9 Uhr Erinnerung an die Tagesseite, 18 Uhr Warnung, dass das Herz verblasst. */
+/** Stündlich: 9 Uhr Erinnerung an die Tagesseite, 18 Uhr Warnung, dass der Stern verblasst. */
 async function tick(env: Env) {
   const { day, hour } = berlin();
   const users = (await env.DB.prepare("select distinct m.id, m.streak_count, m.streak_last from push_subscriptions p join members m on m.id = p.user_id").all<{ id: string; streak_count: number; streak_last: string | null }>()).results;
@@ -180,7 +180,7 @@ async function tick(env: Env) {
   if (hour === 18) {
     const yd = berlin(new Date(Date.now() - DAY)).day;
     for (const u of users) if (u.streak_last === yd && u.streak_count >= 2)
-      await notify(env, u.id, "streak", `Ihr Herz leuchtet seit ${u.streak_count} Tagen`, "Heute noch auf eine Seite reagieren, sonst verblasst es!", "#familie");
+      await notify(env, u.id, "streak", `Ihr Stern leuchtet seit ${u.streak_count} Tagen`, "Heute noch auf eine Seite reagieren, sonst verblasst er!", "#familie");
   }
 }
 
