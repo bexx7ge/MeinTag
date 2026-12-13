@@ -86,6 +86,8 @@ export async function connect(hello, getName, setName = () => {}) {
     async clearAvatar() { me = (await call('PATCH', '/api/me', {avatar: ''})).me; },
     email: () => me.email,
     loginName: () => me.loginName || '',
+    async deleteAccount(secret) { const pw = me.email ? await derive(me.email, secret) : await derivePin(secret); await call('DELETE', '/api/me', {pw}); await db.del('kv', 'cloud'); await db.del('kv', 'uploads'); await db.wipe(); },
+    isAdminNow: () => !!me.admin,
     async setPin(pin) { me = (await call('POST', '/api/pin', {pw: await derivePin(pin)})).me; return me.loginName; },
     async resetMemberPin(id, pin) { await call('POST', `/api/members/${id}/pin`, {pw: await derivePin(pin)}); },
     myPageId: day => `${uid}_${day}`,

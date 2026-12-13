@@ -431,6 +431,20 @@ async function route(c: Ctx): Promise<Response> {
     if (st.length) await env.DB.batch(st);
     return json({ me: publicMember((await env.DB.prepare("select * from members where id = ?").bind(me.id).first<Member>())!) });
   }
+  if (p === "/api/me" && M === "DELETE") { // eigenes Konto löschen: Seiten, Fotos, Nachrichten, Kontakte, Anmeldungen
+    const me = need(c), b = await bodyJson(req);
+    if (me.admin) throw bad("admin_cannot_delete", 403); // der Ersteller hält die App zusammen
+    await throttle(env, "del:" + me.id, undefined, 5);
+    const viaMail = !/@pin\.invalid$/.test(me.email);
+    const ok = validPw(b.pw) && (viaMail ? safeEq(await sha256(me.pw_salt + ":" + b.pw), me.pw_hash) : !!me.pin_hash && safeEq(await sha256(me.pin_salt + ":" + b.pw), me.pin_hash));
+    if (!ok) { await throttle(env, "del:" + me.id, false); throw bad("invalid_credentials", 401); }
+    let freed = 0, cursor: string | undefined;
+    do { const l = await env.MEDIA.list({ prefix: me.id + "/", cursor, limit: 500 }); for (const o of l.objects) freed += o.size;
+      if (l.objects.length) await env.MEDIA.delete(l.objects.map((o) => o.key)); cursor = l.truncated ? l.cursor : undefined; } while (cursor);
+    if (freed) await env.DB.prepare("update kv set value = cast(max(0, cast(value as integer) - ?) as text) where key = 'media_bytes'").bind(freed).run();
+    await env.DB.batch([env.DB.prepare("delete from sessions where user_id = ?").bind(me.id), env.DB.prepare("delete from push_subscriptions where user_id = ?").bind(me.id), env.DB.prepare("delete from members where id = ?").bind(me.id)]);
+    return json({ ok: true }, 200, { "Set-Cookie": "mt=; Path=/; HttpOnly; Max-Age=0" });
+  }
   if (p === "/api/pin" && M === "POST") { // eigene PIN festlegen oder ändern (Anmeldename = mein Name, falls noch keiner da ist)
     const me = need(c), b = await bodyJson(req); if (!validPw(b.pw)) throw bad("weak_password");
     const login = me.login_name || await uniqueLogin(env, cleanLogin(me.name)), { salt, hash } = await hashPw(b.pw);
