@@ -64,10 +64,10 @@ export const T = {
  nachricht:{n:'Meine Nachricht des Tages', i:'news', f:[{k:'nw',t:'news',l:'Nachricht'}],
   r:v=>{ const n = v.nw; if (!n) return `<div class="addbig"><span>＋</span>Nachricht auswählen</div>`;
     return `<p class="big">${esc(n.t)}</p>${n.s ? `<p class="mid">${esc(n.s)}</p>` : ''}<div class="soft">Quelle: tagesschau.de${n.d ? ' · ' + esc(new Date(n.d).toLocaleDateString('de-DE', {day:'numeric', month:'long'})) : ''}</div>${/^https:\/\/(www\.)?tagesschau\.de\//.test(n.u||'') ? `<a class="lnk noex" href="${esc(n.u)}" target="_blank" rel="noopener">Ganzen Artikel lesen</a>` : ''}`; }},
- gemacht:{n:'Heute habe ich gemacht', i:'tool', f:[{k:'pick',t:'choice',none:true,l:'Was haben Sie gemacht?',opts:['gebastelt','gebacken','genäht','gestrickt','gemalt','repariert','gebaut','gewerkelt']},{k:'what',t:'text',l:'Was genau? (zum Beispiel „einen Adventskranz“)',def:()=>''},{k:'imgs',t:'photos',max:3,l:'Fotos (bis zu 3)'},{k:'note',t:'text',l:'Ein Satz dazu',def:()=>''}],
-  r:(v,c,d)=>{ const u = v.imgs.map(c.u).filter(Boolean); if (d.pick==null && !(d.what||'').trim() && !u.length) return `<div class="addbig"><span>＋</span>Heute habe ich … hinzufügen</div>`;
-    const verb = d.pick==null ? 'gemacht' : ['gebastelt','gebacken','genäht','gestrickt','gemalt','repariert','gebaut','gewerkelt'][v.pick];
-    return `<p class="big">Heute habe ich ${esc(verb)}${v.what ? ': ' + esc(v.what) : ''}</p>` + (u.length ? collage(u, v.lay, v.frame) : '') + (v.note ? `<div class="mid">${esc(v.note)}</div>` : ''); }},
+ gemacht:{n:'Heute habe ich hergestellt', i:'tool', f:[{k:'pick',t:'choice',none:true,l:'Wie haben Sie es hergestellt?',opts:['gebastelt','gebacken','genäht','gestrickt','gemalt','repariert','gebaut','gewerkelt']},{k:'what',t:'text',l:'Was genau? (zum Beispiel „einen Adventskranz“)',def:()=>''},{k:'imgs',t:'photos',max:3,l:'Fotos (bis zu 3)'},{k:'note',t:'text',l:'Ein Satz dazu',def:()=>''}],
+  r:(v,c,d)=>{ const u = v.imgs.map(c.u).filter(Boolean); if (d.pick==null && !(d.what||'').trim() && !u.length) return `<div class="addbig"><span>＋</span>Heute habe ich hergestellt … hinzufügen</div>`;
+    const verb = d.pick==null ? '' : ['gebastelt','gebacken','genäht','gestrickt','gemalt','repariert','gebaut','gewerkelt'][v.pick];
+    return `<p class="big">Heute habe ich hergestellt${v.what ? ': ' + esc(v.what) : ''}</p>${verb ? `<div class="soft">(${esc(verb)})</div>` : ''}` + (u.length ? collage(u, v.lay, v.frame) : '') + (v.note ? `<div class="mid">${esc(v.note)}</div>` : ''); }},
  raetsel:{n:'Rätsel des Tages', i:'puzzle', f:[{k:'pick',t:'choice',l:'Rätsel auswählen',opts:RAETSEL.map(r=>r[0])}],
   r:v=>`<p class="mid">${esc(RAETSEL[v.pick][0])}</p><div>Lösung: <span class="flip">${esc(RAETSEL[v.pick][1])}</span></div>`},
  garten:{n:'Gartentipp', i:'leaf', f:[{k:'pick',t:'choice',l:'Tipp auswählen',opts:GARTEN,def:c=>c.date.getMonth()}],
