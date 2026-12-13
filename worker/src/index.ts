@@ -10,6 +10,8 @@ const TZ = "Europe/Berlin";
 const DAY = 864e5;
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MAX_MEDIA = 50 * 1024 * 1024;
+// Obergrenze für alle Fotos und Videos zusammen. Bleibt unter den 10 GB, die bei Cloudflare R2 im Monat kostenlos sind.
+const STORAGE_LIMIT = 8 * 1024 * 1024 * 1024;
 const enc = new TextEncoder();
 
 class HttpError extends Error { constructor(public status: number, public code: string) { super(code); } }
@@ -190,7 +192,12 @@ async function putMedia(c: Ctx, path: string): Promise<Response> {
   const len = Number(c.req.headers.get("Content-Length") || 0);
   if (!len || !c.req.body) throw bad("length_required", 411);
   if (len > MAX_MEDIA) throw bad("too_large", 413);
-  await c.env.MEDIA.put(path, c.req.body, { httpMetadata: { contentType: type } });
+  const used = Number((await c.env.DB.prepare("select value from kv where key = 'media_bytes'").first<{ value: string }>())?.value ?? 0);
+  const old = (await c.env.MEDIA.head(path))?.size ?? 0;
+  if (used - old + len > STORAGE_LIMIT) throw bad("storage_full", 507);
+  const obj = await c.env.MEDIA.put(path, c.req.body, { httpMetadata: { contentType: type } });
+  await c.env.DB.prepare("insert into kv (key, value) values ('media_bytes', ?) on conflict (key) do update set value = cast(max(0, cast(value as integer) + ?) as text)")
+    .bind(String(Math.max(0, obj.size - old)), obj.size - old).run();
   return json({ ok: true });
 }
 

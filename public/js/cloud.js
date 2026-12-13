@@ -53,7 +53,7 @@ export async function connect(hello, getName, setName = () => {}) {
     const ext = /video/.test(blob.type) ? (/mp4/.test(blob.type) ? 'mp4' : 'webm') : 'jpg';
     const path = `${uid}/${folder}/${id}.${ext}`;
     const r = await fetch('/api/media/' + path, {method: 'PUT', body: blob, headers: {'Content-Type': blob.type || (ext === 'jpg' ? 'image/jpeg' : 'video/' + ext)}});
-    if (!r.ok) { if (r.status === 413) toast('Das Video ist zu groß (höchstens 50 MB).'); throw new Error('upload ' + r.status); }
+    if (!r.ok) { if (r.status === 413) toast('Das Video ist zu groß (höchstens 50 MB).'); if (r.status === 507) toast('Der Speicher von MeinTag ist voll. Bitte beim Ersteller melden.'); throw new Error('upload ' + r.status); }
     up[id] = path; await db.put('kv', 'uploads', up); return path;
   }
   const mediaIds = slots => { const ids = new Set(); const walk = v => { if (typeof v === 'string' && /^m[0-9a-z]{8,}$/.test(v)) ids.add(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); }; walk(slots); return [...ids]; };
