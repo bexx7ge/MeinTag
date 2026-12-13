@@ -1,6 +1,6 @@
 // MeinTag – Server auf Cloudflare: Anmeldung, Einladungen, Familie, Reaktionen, Fotos/Videos (R2), Web-Push.
 // Die App-Dateien (../public) und diese Schnittstelle (/api/...) laufen unter derselben Adresse.
-import { b64u, newVapid, sendPush, type Vapid } from "./push";
+import { b64u, newVapid, sendPush, sendPushDetail, type Vapid } from "./push";
 
 interface Env { DB: D1Database; MEDIA: R2Bucket; ASSETS: Fetcher; ADMIN_EMAIL?: string }
 type Member = { id: string; email: string; name: string; admin: number; code: string; settings: string; streak_count: number; streak_last: string | null; avatar: string | null; avatar_shape: string; login_name: string | null; pin_salt: string | null; pin_hash: string | null; pin_fails: number; pin_locked_until: number; pw_salt: string; pw_hash: string };
@@ -173,6 +173,7 @@ async function getVapid(env: Env): Promise<Vapid> {
   return JSON.parse(again!.value);
 }
 
+const PUSH_SUBJECT = "https://meintag.bgrimm-48c.workers.dev";
 type Kind = "pages" | "likes" | "videos" | "reminder" | "streak" | "chat" | "checkin";
 async function notify(env: Env, uid: string, kind: Kind, title: string, body: string, link: string): Promise<number> {
   try {
@@ -190,7 +191,8 @@ async function notify(env: Env, uid: string, kind: Kind, title: string, body: st
     let sent = 0;
     for (const x of subs) {
       try {
-        const status = await sendPush(JSON.parse(x.sub), { title, body, link, tag: kind }, v, "mailto:meintag@example.org");
+        const { status, text } = await sendPushDetail(JSON.parse(x.sub), { title, body, link, tag: kind }, v, PUSH_SUBJECT);
+        await env.DB.prepare("insert into kv (key, value) values (?, ?) on conflict (key) do update set value = excluded.value").bind(`pl_${uid}`, JSON.stringify({ at: Date.now(), kind, status, text: status < 300 ? "" : text })).run();
         if (status === 404 || status === 410) await env.DB.prepare("delete from push_subscriptions where endpoint = ?").bind(x.endpoint).run();
         else if (status < 300) sent++;
         else console.warn("push status", status);
@@ -555,8 +557,20 @@ async function route(c: Ctx): Promise<Response> {
   if ((m = p.match(/^\/api\/invites\/([A-Z0-9]{8})$/)) && M === "DELETE") {
     const me = needAdmin(c); await env.DB.prepare("delete from app_invites where code = ? and by_id = ?").bind(m[1], me.id).run(); return json({ ok: true });
   }
+  if (p === "/api/push/test" && M === "POST") { // Test-Meldung an die eigenen Geräte, mit genauem Ergebnis
+    const me = need(c), subs = (await env.DB.prepare("select endpoint, sub from push_subscriptions where user_id = ?").bind(me.id).all<{ endpoint: string; sub: string }>()).results;
+    const v = await getVapid(env), out: any[] = [];
+    for (const x of subs) { try { const r = await sendPushDetail(JSON.parse(x.sub), { title: "Test von MeinTag", body: "Wenn Sie das lesen, kommen Meldungen an.", link: "#heute", tag: "test" }, v, PUSH_SUBJECT);
+      if (r.status === 404 || r.status === 410) await env.DB.prepare("delete from push_subscriptions where endpoint = ?").bind(x.endpoint).run();
+      out.push({ host: new URL(x.endpoint).host, status: r.status, text: r.text }); } catch (e) { out.push({ host: "?", status: 0, text: String(e).slice(0, 120) }); } }
+    return json({ devices: subs.length, results: out });
+  }
+  if (p === "/api/push/status" && M === "GET") { const me = need(c); return json({ devices: (await env.DB.prepare("select count(*) n from push_subscriptions where user_id = ?").bind(me.id).first<{ n: number }>())?.n ?? 0 }); }
   if (p === "/api/members" && M === "GET") {
-    needAdmin(c); return json((await env.DB.prepare("select id, name, email, login_name, (pin_locked_until > ?) as locked, created_at from members order by created_at").bind(Date.now()).all()).results.map((r: any) => ({ ...r, email: /@pin\.invalid$/.test(r.email) ? "" : r.email })));
+    needAdmin(c); const pc = new Map<string, number>(), pl = new Map<string, any>();
+    for (const r of (await env.DB.prepare("select user_id, count(*) n from push_subscriptions group by user_id").all<{ user_id: string; n: number }>()).results) pc.set(r.user_id, r.n);
+    for (const r of (await env.DB.prepare("select key, value from kv where key like 'pl_%'").all<{ key: string; value: string }>()).results) { try { pl.set(r.key.slice(3), JSON.parse(r.value)); } catch { /* ignore */ } }
+    return json((await env.DB.prepare("select id, name, email, login_name, (pin_locked_until > ?) as locked, created_at from members order by created_at").bind(Date.now()).all()).results.map((r: any) => ({ ...r, devices: pc.get(r.id) ?? 0, lastPush: pl.get(r.id) ?? null, email: /@pin\.invalid$/.test(r.email) ? "" : r.email })));
   }
   if ((m = p.match(/^\/api\/members\/([0-9a-f-]{36})\/pin$/)) && M === "POST") { // Ersteller vergibt eine neue PIN (hebt auch eine Sperre auf)
     needAdmin(c); const b = await bodyJson(req); if (!validPw(b.pw)) throw bad("weak_password");

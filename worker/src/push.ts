@@ -31,7 +31,7 @@ async function hkdf(salt: Uint8Array, ikm: Uint8Array | ArrayBuffer, info: Uint8
 }
 
 /** Sends one notification. Returns the HTTP status of the push service (404/410 = subscription is gone). */
-export async function sendPush(sub: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: unknown, v: Vapid, subject: string, ttl = 43200): Promise<number> {
+export async function sendPushDetail(sub: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: unknown, v: Vapid, subject: string, ttl = 43200): Promise<{ status: number; text: string }> {
   const ua = unb64u(sub.keys.p256dh), auth = unb64u(sub.keys.auth);
   const eph = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]) as CryptoKeyPair;
   const asPub = new Uint8Array((await crypto.subtle.exportKey("raw", eph.publicKey)) as ArrayBuffer);
@@ -50,6 +50,9 @@ export async function sendPush(sub: { endpoint: string; keys: { p256dh: string; 
   const r = await fetch(sub.endpoint, { method: "POST", body, headers: {
     "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: String(ttl), Urgency: "normal",
     Authorization: `vapid t=${jwt}, k=${v.publicKey}` } });
-  await r.arrayBuffer().catch(() => undefined);
-  return r.status;
+  const text = (await r.text().catch(() => "")).slice(0, 160);
+  return { status: r.status, text };
+}
+export async function sendPush(sub: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: unknown, v: Vapid, subject: string, ttl = 43200): Promise<number> {
+  return (await sendPushDetail(sub, payload, v, subject, ttl)).status;
 }

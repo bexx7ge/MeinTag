@@ -173,6 +173,8 @@ export async function connect(hello, getName, setName = () => {}) {
     async invites() { return (await call('GET', '/api/invites')).map(i => ({code: i.code, name: i.name, used: !!i.used, usedName: i.used_name, expires: new Date(i.expires_at)})); },
     deleteInvite: code => call('DELETE', '/api/invites/' + code),
     members: () => call('GET', '/api/members'),
+    pushTest: () => call('POST', '/api/push/test'),
+    pushStatus: () => call('GET', '/api/push/status'),
     /** The creator picks a temporary password for a member who forgot theirs. */
     async resetMemberPassword(id, email) {
       const CH = 'abcdefghjkmnpqrstuvwxyz23456789', pw = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => CH[b % CH.length]).join('');
