@@ -7,12 +7,12 @@ import {editTile, addTile, customize} from './editor.js';
 import {social, reactBox} from './social.js';
 import {filmPic} from './content.js';
 
-let cur = todayK(), rec = null, noClickUntil = 0;
+let cur = todayK(), rec = null, recDay = null, noClickUntil = 0;
 export const currentDay = () => cur;
 export function setDay(k) { cur = k; }
 
-export async function renderPage() {
-  rec = await getDay(cur, true);
+export async function renderPage(keep) {
+  if (!(keep && rec && recDay === cur)) { rec = await getDay(cur, true); recDay = cur; }
   if (!rec.look) rec.look = S.look;
   await db.preload(rec.slots);
   const c = ctxFor(cur, db.cachedUrl, {live:true});
@@ -41,7 +41,7 @@ async function publish(btn) {
   rec.published = true; await db.put('days', cur, rec); renderPubBar();
   toast('Veröffentlicht – Ihre Familie bekommt eine Nachricht');
 }
-const save = async () => { await saveDay(cur, rec); await renderPage(); };
+const save = async () => { await saveDay(cur, rec); await renderPage(true); };
 
 export function initPage() {
   $('#grid').addEventListener('click', e => { if (Date.now() < noClickUntil) { e.preventDefault(); e.stopPropagation(); return; } const rm = e.target.closest('.rm'); if (rm) { e.stopPropagation(); return removeTile(+rm.dataset.rm); } if (e.target.closest('a,video')) return; const t = e.target.closest('.tile'); if (t) editTile(cur, rec, +t.dataset.i, save); });

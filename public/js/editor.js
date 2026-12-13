@@ -20,11 +20,12 @@ export async function editTile(day, rec, i, save) {
         <div class="up"><button type="button" class="btn2" data-rand>Zufälligen Spruch nehmen</button>${(s.data.pick!=null||s.data.own)?'<button type="button" class="btn2 gr" data-today>Spruch des Tages zurück</button>':''}</div>
         <h3>Oder aus der Liste wählen (${f.opts.length} Sprüche)</h3><div class="ch list" data-k="${f.k}">${f.opts.map((o,oi) => `<button type="button" data-v="${oi}" class="${oi===v[f.k]&&!s.data.own?'sel':''}">${oi===today?'<b>Heute: </b>':''}${esc(o)}</button>`).join('')}</div>`; }
     if (f.t==='text') return `<h3><label for="f_${f.k}">${esc(f.l)}</label></h3><input type="text" id="f_${f.k}" data-k="${f.k}" value="${esc(s.data[f.k]||'')}" placeholder="${esc(f.def ? f.def(c) : 'Hier schreiben …')}" maxlength="140">`;
+    if (f.t==='place') return `<h3><label for="f_${f.k}">${esc(f.l)}</label></h3><input type="text" id="f_${f.k}" data-k="${f.k}" value="${esc(s.data[f.k]||'')}" placeholder="${esc(f.def(c))}" maxlength="80"><div class="up"><button type="button" class="btn2 gr" data-locate="${f.k}">📍 Meinen Standort eintragen</button></div><p class="soft">Der Standort wird nur nach Ihrem Tipp abgefragt. Ihr Handy fragt Sie dazu um Erlaubnis. Sie können den Text danach ändern.</p>`;
     if (f.t==='photo') return `<h3>${esc(f.l)}</h3><div class="up"><label>${ico('camera')}Foto wählen<input type="file" accept="image/*" data-photo="${f.k}"></label>${s.data[f.k]?`<button type="button" class="btn2 gr" data-clear="${f.k}">Foto entfernen</button>`:''}</div>`;
     if (f.t==='video') return `<h3>${esc(f.l)}</h3><div class="up"><label>${ico('film')}${s.data.vid?'Anderes Video wählen':'Video wählen'}<input type="file" accept="video/*" data-video></label>${s.data.vid?`<button type="button" class="btn2" data-studio>Beschriften: Text, Symbole, Musik</button><button type="button" class="btn2 gr" data-vsave>Video speichern</button><button type="button" class="btn2 gr" data-clear="vid">Video entfernen</button>`:''}</div>`;
-    if (f.t==='photos') { const imgs = v.imgs, n = imgs.length;
+    if (f.t==='photos') { const imgs = v.imgs, n = imgs.length, MX = f.max || 5;
       return `<h3>${esc(f.l)}</h3><div class="thumbs">${imgs.map((id,j) => `<figure><div class="im" style="background-image:url('${esc(db.cachedUrl(id))}')"></div>${j?`<button type="button" data-front="${j}">Nach vorn</button>`:''}<button type="button" data-del="${j}">Entfernen</button></figure>`).join('')}</div>
-      <div class="up">${n<5?`<label>${ico('camera')}${n?'Weitere Fotos':'Fotos'} wählen (noch ${5-n})<input type="file" accept="image/*" multiple data-photos></label>`:'<b>5 Fotos – mehr passen nicht hinein.</b>'}</div>
+      <div class="up">${n<MX?`<label>${ico('camera')}${n?'Weitere Fotos':'Fotos'} wählen (noch ${MX-n})<input type="file" accept="image/*" multiple data-photos></label>`:`<b>${MX} Fotos – mehr passen nicht hinein.</b>`}</div>
       ${n>1?`<h3>Collage-Form</h3><div class="lay">${LAYOUTS[n].map((L,li) => `<button type="button" data-lay="${li}" class="${li===v.lay?'sel':''}" aria-label="Form ${li+1}"><div class="mini">${rects(L,true).map(r => `<i style="left:${r.l}%;top:${r.t}%;width:${r.w}%;height:${r.h}%"></i>`).join('')}</div></button>`).join('')}</div>
       <h3>Rahmen</h3><div class="ch" data-k="frame">${FRAMES.map((fr,fi) => `<button type="button" data-v="${fi}" class="${fi===v.frame?'sel':''}">${fr[0]}</button>`).join('')}</div>
       <div class="up"><button type="button" class="btn2 gr" data-colsave>Collage als Bild speichern</button></div>`:''}`; }
@@ -45,6 +46,12 @@ export async function editTile(day, rec, i, save) {
     if (b.dataset.lay != null) { s.data.lay = +b.dataset.lay; $$('[data-lay]', dlg).forEach(x => x.classList.toggle('sel', x===b)); return save(); }
     if (b.hasAttribute('data-colsave')) { const r = resolve(s, c, i); const acc = getComputedStyle($('#app')).getPropertyValue('--acc').trim();
       const cv = await collageCanvas(r.imgs.map(db.cachedUrl), r.lay, r.frame, acc); return saveFile(await canvasBlob(cv), `collage-${day}.jpg`); }
+    if (b.dataset.locate) { toast('Standort wird gesucht …');
+      try { const pos = await new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(ok, no, {timeout:15000, maximumAge:60000}) : no(new Error('x')));
+        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=de&lat=${pos.coords.latitude}&lon=${pos.coords.longitude}`).then(x => x.json());
+        const a = r.address || {}, ort = [a.amenity || a.tourism || a.leisure || a.shop || a.road, a.city || a.town || a.village || a.suburb].filter(Boolean).join(', ') || (r.display_name||'').split(',').slice(0,2).join(',');
+        if (!ort) throw new Error('leer'); s.data[b.dataset.locate] = ort.slice(0, 80); toast('Standort eingetragen'); return again();
+      } catch (err) { toast('Der Standort ließ sich nicht ermitteln. Bitte den Ort einfach eintippen.'); return; } }
     if (b.hasAttribute('data-studio')) return studio(day, rec, i, save);
     if (b.hasAttribute('data-vsave')) { const bl = await db.getMedia(s.data.vid); return saveFile(bl, `video-${day}.${/mp4/.test(bl?.type||'')?'mp4':'webm'}`); }
     if (b.hasAttribute('data-reset')) { s.data = {}; toast('Vorschlag wiederhergestellt'); return again(); }
@@ -55,11 +62,14 @@ export async function editTile(day, rec, i, save) {
     const inp = e.target, files = [...(inp.files||[])]; if (!files.length) return;
     try {
       if (inp.dataset.photo) { s.data[inp.dataset.photo] = await db.putMedia(await shrink(files[0])); toast('Foto eingefügt'); }
-      else if (inp.hasAttribute('data-photos')) { const have = resolve(s, c, i).imgs.slice(), take = files.slice(0, 5-have.length);
-        if (files.length > take.length) toast('Es passen höchstens 5 Fotos hinein.');
+      else if (inp.hasAttribute('data-photos')) { const MX = t.f.find(x => x.t==='photos').max || 5, have = resolve(s, c, i).imgs.slice(), take = files.slice(0, MX-have.length);
+        if (files.length > take.length) toast(`Es passen höchstens ${MX} Fotos hinein.`);
         for (const f of take) have.push(await db.putMedia(await shrink(f))); s.data.imgs = have; }
       else if (inp.hasAttribute('data-video')) {
         if (files[0].size > 200e6) { toast('Das Video ist sehr groß. Bitte ein kürzeres wählen.'); return; }
+        const mx = t.f.find(x => x.t==='video').max;
+        if (mx) { const dur = await new Promise(r => { const u = URL.createObjectURL(files[0]), el = document.createElement('video'); el.preload = 'metadata'; el.onloadedmetadata = () => { r(el.duration); URL.revokeObjectURL(u); }; el.onerror = () => r(0); el.src = u; });
+          if (dur > mx + 0.5) { toast(`Das Video ist ${Math.round(dur)} Sekunden lang. Erlaubt sind ${mx}.`); return; } }
         toast('Video wird eingefügt …');
         const id = await db.putMedia(files[0]); const url = await db.mediaUrl(id);
         s.data.vid = id; s.data.orig = id; delete s.data.ovset;
