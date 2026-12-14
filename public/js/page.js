@@ -30,8 +30,7 @@ export async function renderPage(keep) {
   const lk = dayState(cur).locked;
   document.querySelectorAll('.tipbar, #bAdd').forEach(el => el.hidden = lk);
   const shp = shapeById(rec.shape);
-  if (shp) { const {html, usedIdx} = shapeGrid(rec.slots, shp, 'data-i', {title: S.name ? S.name + 's Tag' : 'Mein Tag', date: fmtLong(cur)}); $('#grid').innerHTML = `<div class="sgwrap">${html}<p class="soft sgcap">Tippen Sie auf ein Feld, um den Baustein ${lk ? 'zu sehen' : 'zu bearbeiten'}.</p></div>` + rec.slots.map((s, i) => usedIdx.has(i) ? '' : tileHTML(s, i, c, !lk)).join(''); }
-  else $('#grid').innerHTML = rec.slots.map((s, i) => tileHTML(s, i, c, !lk)).join('');
+  $('#grid').innerHTML = rec.slots.map((s, i) => tileHTML(s, i, c, !lk)).join('');
   { const sb = $('#bShape'); if (sb) { sb.textContent = shp ? `▦ Muster: ${shp.n} – ändern` : '▦ Als Muster anordnen'; sb.hidden = lk; } }
   const own = $('#ownRx');
   if (social) { reactBox(social.myPageId(cur), own, {own:true}); tileComments($('#page'), social.myPageId(cur)); rxOpen(cur); }
@@ -55,11 +54,12 @@ function renderPubBar() {
   const bar = $('#pubBar'); if (!bar) return;
   const ds = dayState(cur);
   const b0 = $('#pubBar2'); if (b0) b0.innerHTML = '';
-  if (ds.locked) { bar.innerHTML = '<div class="pub done"><p class="ok">🔒 Dieser Tag ist abgeschlossen. Er bleibt so, wie er ist, und kann nicht mehr geändert werden.</p></div>'; return; }
+  const pv = rec.shape && shapeById(rec.shape) ? '<div class="pvwrap" aria-hidden="true"><div class="pvin"></div></div>' : '';
+  if (ds.locked) { bar.innerHTML = '<div class="pub done"><p class="ok">🔒 Dieser Tag ist abgeschlossen. Er bleibt so, wie er ist, und kann nicht mehr geändert werden.</p>' + pv + '</div>'; fillPreview(bar); return; }
   const grace = ds.grace ? '<p class="soft">Dieser Tag kann noch bis heute 10 Uhr geändert werden. Danach bleibt er so, wie er ist.</p>' : '';
-  if (social?.mode !== 'cloud' || cur > todayK()) { bar.innerHTML = grace; return; }
+  if (social?.mode !== 'cloud' || cur > todayK()) { bar.innerHTML = (pv ? `<div class="pub done">${pv}</div>` : '') + grace; fillPreview(bar); return; }
   bar.innerHTML = rec.published
-    ? `<div class="pub done"><p class="ok">✓ Für Familie und Freunde sichtbar. Änderungen werden übernommen.</p></div>`
+    ? `<div class="pub done"><p class="ok">✓ Für Familie und Freunde sichtbar. Änderungen werden übernommen.</p>${pv}</div>`
     : `<div class="pub"><p><b>Noch ein Entwurf.</b> Familie und Freunde sehen ihn erst nach dem Posten.</p><div class="pvwrap" aria-hidden="true"><div class="pvin"></div></div><button type="button" class="btn2 big" data-pub>Jetzt posten</button></div>`;
   fillPreview(bar);
   const b2 = $('#pubBar2'); if (b2) b2.innerHTML = !ds.locked && social?.mode === 'cloud' && cur <= todayK() && !rec.published ? '<div class="pub"><button type="button" class="btn2 big" data-pub>Jetzt posten</button></div>' : '';

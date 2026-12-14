@@ -3,7 +3,7 @@ import {$, esc, openDlg, closeDlg, dlgTop} from './util.js';
 import {ico} from './content.js';
 import {T} from './tiles.js';
 import {SHAPES, SHAPE_CATS, shapeById} from './shapes.js';
-import {layoutFill, fitFont, labelOf} from './fill.js';
+import {layoutFill, fitFont, labelOf, outlineOf} from './fill.js';
 
 /** Grid of small fields. Returns the markup and how many slots were placed (the rest stays a normal list). */
 /** Which of the k fields of a shape get a tile (spread evenly, so the whole shape stays visible). */
@@ -30,7 +30,7 @@ export function shapeGrid(slots, shape, attr = 'data-i', head = null) {
   return {html: `<div class="sgcard">${head ? `<div class="sghead"><b>${esc(head.title)}</b><span>${esc(head.date)}</span></div>` : ''}${svg}</div>`, usedIdx: new Set(valid.map(v => v[1]))};
 }
 
-const mini = s => `<svg class="shsvg" viewBox="0 0 ${s.w} ${s.h}" width="60" height="${Math.max(24, Math.round(60 * s.h / s.w))}" aria-hidden="true">${s.m.map((r, y) => [...r].map((c, x) => c === 'X' ? `<rect x="${x + .06}" y="${y + .06}" width=".88" height=".88" rx=".12" fill="#7a1620"/>` : '').join('')).join('')}</svg>`;
+const mini = s => { const o = outlineOf(s); return `<svg class="shsvg" viewBox="0 0 ${o.w.toFixed(1)} ${o.h.toFixed(1)}" width="60" height="${Math.max(24, Math.round(60 * o.h / o.w))}" aria-hidden="true"><path d="${o.clip}" fill="#7a1620"/></svg>`; };
 
 /** Dialog to choose a shape. onPick('') = normal list. */
 export function openShapePicker(current, onPick) {
