@@ -418,3 +418,8 @@ details.howstar{padding:8px 14px}details.howstar summary{font-weight:700;cursor:
 .scell.se{background:none;border:0;box-shadow:none;cursor:default}
 .scell.sf{background:linear-gradient(135deg,#ffe58a,#e0a31a 60%,#b9780c);border:2px solid #fff3c4;color:#fff;font-size:1.1em;cursor:default;opacity:1}
 .sgcap{color:#fff;opacity:.85}
+.pvwrap{flex:1 1 100%;width:100%;position:relative;overflow:hidden;border:2px solid #c9a227;border-radius:10px;margin:10px 0;pointer-events:none;user-select:none;background:#222}
+.pvin{position:absolute;left:0;top:0;transform-origin:0 0}
+.pvapp{min-height:0!important;padding:14px!important;padding-bottom:14px!important}
+.pvlist .grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.pvapp .sgcard{max-width:none}

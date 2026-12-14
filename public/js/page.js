@@ -59,9 +59,22 @@ function renderPubBar() {
   if (social?.mode !== 'cloud' || cur > todayK()) { bar.innerHTML = grace; return; }
   bar.innerHTML = rec.published
     ? `<div class="pub done"><p class="ok">✓ Für Familie und Freunde sichtbar. Änderungen werden übernommen.</p></div>`
-    : `<div class="pub"><p><b>Noch ein Entwurf.</b> Familie und Freunde sehen ihn erst nach dem Posten.</p><button type="button" class="btn2 big" data-pub>Jetzt posten</button></div>`;
+    : `<div class="pub"><p><b>Noch ein Entwurf.</b> Familie und Freunde sehen ihn erst nach dem Posten.</p><div class="pvwrap" aria-hidden="true"><div class="pvin"></div></div><button type="button" class="btn2 big" data-pub>Jetzt posten</button></div>`;
+  fillPreview(bar);
   const b2 = $('#pubBar2'); if (b2) b2.innerHTML = !ds.locked && social?.mode === 'cloud' && cur <= todayK() && !rec.published ? '<div class="pub"><button type="button" class="btn2 big" data-pub>Jetzt posten</button></div>' : '';
   bar.insertAdjacentHTML('beforeend', grace);
+}
+/** Small, not clickable preview of the finished page, as others will see it (list or pattern). */
+function fillPreview(bar) {
+  const w = bar.querySelector('.pvwrap'), inn = w && w.querySelector('.pvin'); if (!inn) return;
+  const c = ctxFor(cur, db.cachedUrl, {live:true}), shp = shapeById(rec.shape), look = rec.look || S.look, nm = S.name ? S.name + 's Tag' : 'Mein Tag';
+  const body = shp ? shapeGrid(rec.slots, shp, 'data-pv', {title: nm, date: fmtLong(cur)}) : null;
+  const W = shp ? 380 : 900;
+  inn.innerHTML = `<div class="app pvapp ${shp ? '' : 'pvlist'}" data-look="${esc(look)}">` + (shp
+    ? `${body.html}<div class="grid">${rec.slots.map((s, i) => body.usedIdx.has(i) ? '' : tileHTML(s, i, c, false)).join('')}</div>`
+    : `<div class="page"><div class="hd"><div class="in"><h1>${esc(nm)}</h1><span class="dt">${esc(fmtLong(cur))}</span></div></div><div class="grid">${rec.slots.map((s, i) => tileHTML(s, i, c, false)).join('')}</div></div>`) + '</div>';
+  const fit = () => { const k = (w.clientWidth || 300) / W; inn.style.width = W + 'px'; inn.style.transform = `scale(${k})`; w.style.height = Math.ceil(inn.offsetHeight * k) + 'px'; };
+  fit(); requestAnimationFrame(fit); document.fonts?.ready.then(fit).catch(() => {});
 }
 async function publish(btn) {
   if (dayState(cur).locked) { toast('Dieser Tag ist abgeschlossen.'); return renderPage(); }
