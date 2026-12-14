@@ -99,7 +99,7 @@ function feedTiles(p, day) {
   const c = ctxFor(day, id => p.media[id] || '', {live:true}), shp = shapeById(p.shape);
   const tile = (s, j) => tileHTML(s, j, c, false).replace('<div class="tile"', `<div class="tile" data-ti="${j}"`);
   if (!shp) return p.slots.map(tile).join('');
-  const {html, usedIdx} = shapeGrid(p.slots, shp, 'data-ti');
+  const {html, usedIdx} = shapeGrid(p.slots, shp, 'data-ti', {title: p.name ? p.name + 's Tag' : 'Tag', date: fmtLong(day)});
   return `<div class="sgwrap">${html}<p class="soft sgcap">Tippen Sie auf ein Feld, um den Baustein groß zu sehen.</p></div>` + p.slots.map((s, j) => usedIdx.has(j) ? '' : tile(s, j)).join('');
 }
 function openCell(sec, pageId, ti, day, p) {

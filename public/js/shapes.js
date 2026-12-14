@@ -1,9 +1,9 @@
 /* Muster: Formen aus Feldern (X = Feld). Gespeichert wird nur die Kennung (id) der Form. */
 export const SHAPE_CATS = {w:'Weihnachten', j:'Jahreszeiten', t:'Tiere', n:'Natur', a:'Alltag'};
 export const SHAPES = [
-  {id:'tannenbaum', c:'w', n:'Tannenbaum', m:['...X...', '..XXX..', '..XXX..', '.XXXXX.', '.XXXXX.', 'XXXXXXX', '...X...']},
+  {id:'tannenbaum', c:'w', n:'Tannenbaum', m:['...X...','..XXX..','.XXXXX.','..XXX..','.XXXXX.','XXXXXXX','...X...']},
   {id:'schlitten', c:'w', n:'Schlitten', m:['......XX', '.....XXX', 'XXXXXXXX', 'XXXXXXX.', 'XXXXXX..', '.X....X.']},
-  {id:'stern', c:'w', n:'Stern', m:['...X...', '...X...', 'XXXXXXX', '.XXXXX.', '..XXX..', '.XX.XX.', '.X...X.']},
+  {id:'stern', c:'w', n:'Stern', m:['...X...','..XXX..','XXXXXXX','.XXXXX.','.XXXXX.','.XX.XX.','XX...XX']},
   {id:'schneemann', c:'w', n:'Schneemann', m:['.XXX.', '.XXX.', '..X..', 'XXXXX', 'XXXXX', 'XXXXX', '.XXX.']},
   {id:'kerze', c:'w', n:'Kerze', m:['..X..', '.XXX.', '.XXX.', '.XXX.', '.XXX.', '.XXX.', 'XXXXX']},
   {id:'glocke', c:'w', n:'Glocke', m:['...X...', '..XXX..', '.XXXXX.', '.XXXXX.', '.XXXXX.', 'XXXXXXX', 'XXXXXXX', '...X...']},

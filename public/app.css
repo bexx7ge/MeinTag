@@ -401,8 +401,6 @@ details.howstar{padding:8px 14px}details.howstar summary{font-weight:700;cursor:
 .farr{display:inline-block;font-size:1.3em;margin-left:6px;transition:transform .2s}.fcard.open .farr{transform:rotate(180deg)}
 .fcnt{font-weight:700;font-size:.9em}
 .sgwrap{grid-column:1/-1}.sgrid{display:grid;gap:3px;margin:0 auto;max-width:360px}
-.scell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border:2px solid var(--line,#111);border-radius:8px;background:var(--tile,#fffaf0);color:var(--tink,#222);padding:0;min-width:0;cursor:pointer}
-.scell svg{width:62%;height:62%}.scell.se{background:none;border:0;cursor:default}.scell.sf{background:#e0aa1f;border:0;opacity:.55;cursor:default}
 .sgcap{text-align:center;margin:8px 0 0}
 .shsvg{display:block;margin:0 auto 4px;max-width:100%}
 .shov{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
@@ -411,4 +409,12 @@ details.howstar{padding:8px 14px}details.howstar summary{font-weight:700;cursor:
 .fullw{width:100%}.dlg .ch.shcats{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin-bottom:4px}.dlg .ch.shcats button{flex:none!important;width:auto!important;min-height:44px!important;padding:6px 14px!important;border-radius:22px!important}
 .bigtile{min-height:0;padding:0;background:none}
 #bShape{margin-top:8px}
+.sgcap{color:#fff;opacity:.85}
+.sgcard{background:var(--tile,#fffaf0);color:var(--tink,#222);border:3px solid var(--line,#111);border-radius:18px;padding:12px 10px 10px;box-shadow:0 4px 0 rgba(0,0,0,.25);max-width:380px;margin:0 auto}
+.sghead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:0 4px 8px;margin-bottom:8px;border-bottom:3px double #c9a227;font-size:.92em}.sghead span{font-size:.85em;opacity:.8;text-align:right}
+.sgrid{max-width:none;gap:4px}
+.scell{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:2px solid #fff;border-radius:10px;background:var(--tc,#7a1620);color:#fff;padding:2px;min-width:0;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.28)}
+.scell svg{width:48%;height:48%;flex:none}.scell em{font-style:normal;font-size:.56em;font-weight:700;line-height:1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scell.se{background:none;border:0;box-shadow:none;cursor:default}
+.scell.sf{background:linear-gradient(135deg,#ffe58a,#e0a31a 60%,#b9780c);border:2px solid #fff3c4;color:#fff;font-size:1.1em;cursor:default;opacity:1}
 .sgcap{color:#fff;opacity:.85}

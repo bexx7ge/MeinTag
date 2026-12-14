@@ -7,17 +7,21 @@ import {SHAPES, SHAPE_CATS, shapeById} from './shapes.js';
 /** Grid of small fields. Returns the markup and how many slots were placed (the rest stays a normal list). */
 /** Which of the k fields of a shape get a tile (spread evenly, so the whole shape stays visible). */
 export const spreadCells = (n, k) => { const s = new Set(); if (n >= k) { for (let i = 0; i < k; i++) s.add(i); return s; } for (let j = 0; j < n; j++) s.add(Math.floor((j + .5) * k / n)); return s; };
-export function shapeGrid(slots, shape, attr = 'data-i') {
+const hue = t => { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
+export const tileColor = t => `hsl(${hue(t)} 55% 36%)`;
+const SHORT = {foto:'Fotos', status:'Status', spruch:'Spruch', lied:'Lied', kochen:'Essen', meme:'Witz', wetter:'Wetter', video:'Video', ausflug:'Unterwegs', gruss:'Gruß', frueher:'Früher', damals:'Damals', nachricht:'News', gemacht:'Gemacht', raetsel:'Rätsel', garten:'Garten', termin:'Termin', wasser:'Trinken', lesen:'Lesen', tier:'Tier'};
+export const shortName = (type, n) => SHORT[type] || n.split(/\s+/)[0].slice(0, 8);
+export function shapeGrid(slots, shape, attr = 'data-i', head = null) {
   const valid = slots.map((s, i) => [s, i]).filter(([s]) => T[s.type]);
   const pos = spreadCells(Math.min(valid.length, shape.k), shape.k);
   let k = 0, vi = 0, html = '';
   for (const row of shape.m) for (let x = 0; x < shape.w; x++) {
     if (row[x] !== 'X') { html += '<span class="scell se"></span>'; continue; }
     const v = pos.has(k++) ? valid[vi++] : null;
-    html += v ? `<button type="button" class="scell" ${attr}="${v[1]}" data-n="${esc(T[v[0].type].n)}" aria-label="${esc(T[v[0].type].n)}">${ico(T[v[0].type].i)}</button>` : '<span class="scell sf" aria-hidden="true"></span>';
+    html += v ? `<button type="button" class="scell" ${attr}="${v[1]}" data-n="${esc(T[v[0].type].n)}" aria-label="${esc(T[v[0].type].n)}" style="--tc:${tileColor(v[0].type)}">${ico(T[v[0].type].i)}<em>${esc(shortName(v[0].type, T[v[0].type].n))}</em></button>` : '<span class="scell sf" aria-hidden="true">✦</span>';
   }
   const used = Math.min(shape.k, valid.length);
-  return {html: `<div class="sgrid" style="grid-template-columns:repeat(${shape.w},minmax(0,1fr))" data-shape="${esc(shape.id)}">${html}</div>`, usedIdx: new Set(valid.slice(0, used).map(v => v[1]))};
+  return {html: `<div class="sgcard">${head ? `<div class="sghead"><b>${esc(head.title)}</b><span>${esc(head.date)}</span></div>` : ''}<div class="sgrid" style="grid-template-columns:repeat(${shape.w},minmax(0,1fr))" data-shape="${esc(shape.id)}">${html}</div></div>`, usedIdx: new Set(valid.slice(0, used).map(v => v[1]))};
 }
 
 const mini = s => `<svg class="shsvg" viewBox="0 0 ${s.w} ${s.h}" width="60" height="${Math.max(24, Math.round(60 * s.h / s.w))}" aria-hidden="true">${s.m.map((r, y) => [...r].map((c, x) => c === 'X' ? `<rect x="${x + .06}" y="${y + .06}" width=".88" height=".88" rx=".12" fill="#7a1620"/>` : '').join('')).join('')}</svg>`;

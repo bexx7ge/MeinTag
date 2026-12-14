@@ -5,7 +5,7 @@ import {ctxFor, tileHTML, T, previewOf} from './tiles.js';
 import * as db from './db.js';
 import {S, getDay, saveDay} from './store.js';
 import {editTile, addTile} from './editor.js';
-import {shapeGrid, openShapePicker, shapeById, spreadCells} from './muster.js';
+import {shapeGrid, openShapePicker, shapeById, spreadCells, tileColor, shortName} from './muster.js';
 import {social, reactBox, tileComments, rxOpen} from './social.js';
 import {filmPic, ico} from './content.js';
 import {avatarHTML} from './avatar.js';
@@ -29,7 +29,7 @@ export async function renderPage(keep) {
   const lk = dayState(cur).locked;
   document.querySelectorAll('.tipbar, #bAdd').forEach(el => el.hidden = lk);
   const shp = shapeById(rec.shape);
-  if (shp) { const {html, usedIdx} = shapeGrid(rec.slots, shp); $('#grid').innerHTML = `<div class="sgwrap">${html}<p class="soft sgcap">Tippen Sie auf ein Feld, um den Baustein ${lk ? 'zu sehen' : 'zu bearbeiten'}.</p></div>` + rec.slots.map((s, i) => usedIdx.has(i) ? '' : tileHTML(s, i, c, !lk)).join(''); }
+  if (shp) { const {html, usedIdx} = shapeGrid(rec.slots, shp, 'data-i', {title: S.name ? S.name + 's Tag' : 'Mein Tag', date: fmtLong(cur)}); $('#grid').innerHTML = `<div class="sgwrap">${html}<p class="soft sgcap">Tippen Sie auf ein Feld, um den Baustein ${lk ? 'zu sehen' : 'zu bearbeiten'}.</p></div>` + rec.slots.map((s, i) => usedIdx.has(i) ? '' : tileHTML(s, i, c, !lk)).join(''); }
   else $('#grid').innerHTML = rec.slots.map((s, i) => tileHTML(s, i, c, !lk)).join('');
   { const sb = $('#bShape'); if (sb) { sb.textContent = shp ? `▦ Muster: ${shp.n} – ändern` : '▦ Als Muster anordnen'; sb.hidden = lk; } }
   const own = $('#ownRx');
@@ -198,11 +198,11 @@ async function shapeCanvas(day, record, look, {photos, quality, cancel}) {
     for (const row of shp.m) for (let x = 0; x < shp.w; x++) {
       if (row[x] !== 'X') { h += '<span></span>'; continue; }
       const v = pos.has(k++) ? valid[vi++] : null;
-      if (!v) { h += '<span class="xc xf" style="border-radius:12px;background:#e0aa1f;opacity:.6"></span>'; continue; }
+      if (!v) { h += `<span class="xc xf" style="border-radius:14px;background:linear-gradient(135deg,#ffe58a,#e0a31a 60%,#b9780c);border:4px solid #fff3c4;color:#fff;display:flex;align-items:center;justify-content:center;font-size:${Math.round(cell * .3)}px">✦</span>`; continue; }
       const t = T[v[0].type], pv = previewOf(v[0], c, v[1]), maxc = Math.max(10, Math.floor(cell / (tf * .52)) * 3 - 6), tx = pv.text.length > maxc ? pv.text.slice(0, maxc - 1).trim() + '…' : pv.text;
       h += pv.img
-        ? `<div class="xc" style="position:relative;border-radius:12px;overflow:hidden;border:3px solid #111;background:#fff"><img src="${esc(pv.img)}" alt="" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover"></div>`
-        : `<div class="xc" style="border-radius:12px;border:3px solid #111;background:#fffaf0;color:#222;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${Math.round(cell * .03)}px;padding:${Math.round(cell * .05)}px;overflow:hidden;text-align:center"><span style="width:${isz}px;height:${isz}px;display:block;color:#7a1620">${ico(t.i)}</span><b style="font-size:${nf}px;line-height:1.1">${esc(t.n.replace(/^Damals: /, ''))}</b>${tx ? `<span style="font-size:${tf}px;line-height:1.15">${esc(tx)}</span>` : ''}</div>`;
+        ? `<div class="xc" style="position:relative;border-radius:14px;overflow:hidden;border:4px solid #fff;background:#fff"><img src="${esc(pv.img)}" alt="" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover"><b style="position:absolute;left:0;right:0;bottom:0;padding:${Math.round(cell * .03)}px;font-size:${nf}px;line-height:1.1;background:${tileColor(v[0].type)};color:#fff;text-align:center">${esc(shortName(v[0].type, t.n))}</b></div>`
+        : `<div class="xc" style="border-radius:14px;border:4px solid #fff;background:${tileColor(v[0].type)};color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${Math.round(cell * .03)}px;padding:${Math.round(cell * .05)}px;overflow:hidden;text-align:center"><span style="width:${isz}px;height:${isz}px;display:block;color:#fff">${ico(t.i)}</span><b style="font-size:${nf}px;line-height:1.1">${esc(t.n.replace(/^Damals: /, ''))}</b>${tx ? `<span style="font-size:${tf}px;line-height:1.15">${esc(tx)}</span>` : ''}</div>`;
     }
     area.innerHTML = h;
     if (valid.length > shp.k) page.insertAdjacentHTML('beforeend', `<p style="margin:12px 0 0;font-size:24px;text-align:center">Weitere Bausteine dieser Seite: ${esc(valid.slice(shp.k).map(v => T[v[0].type].n).join(', '))}</p>`);
