@@ -404,11 +404,11 @@ details.howstar{padding:8px 14px}details.howstar summary{font-weight:700;cursor:
 .scell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border:2px solid var(--line,#111);border-radius:8px;background:var(--tile,#fffaf0);color:var(--tink,#222);padding:0;min-width:0;cursor:pointer}
 .scell svg{width:62%;height:62%}.scell.se{background:none;border:0;cursor:default}.scell.sf{background:#e0aa1f;border:0;opacity:.55;cursor:default}
 .sgcap{text-align:center;margin:8px 0 0}
-.mini{display:grid;gap:1px;width:60px;margin:0 auto 4px}.mini i{aspect-ratio:1}.mini i.x{background:#7a1620;border-radius:1px}
-.shov{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
-.shth{background:#fff;color:#111;border:2px solid #111;border-radius:12px;padding:6px 4px;min-height:44px;font:inherit;font-size:.85em;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px}.shth.sel{background:#f5b400}
+.shsvg{display:block;margin:0 auto 4px;max-width:100%}
+.shov{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.dlg .shth{font-size:.74em!important;background:#fff;color:#111;border:2px solid #111;border-radius:12px;padding:8px 4px;min-height:44px;height:auto;width:auto;min-width:0;font:inherit;font-size:.74em;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;text-align:center;overflow-wrap:normal;hyphens:auto}.shth span{display:block;max-width:100%}.shth.sel{background:#f5b400}
 .shsearch{width:100%;box-sizing:border-box;min-height:46px;font-size:16px;padding:0 12px;border:3px solid #c9a227;border-radius:12px;margin:8px 0;background:#fff;color:#111}
-.fullw{width:100%}.shcats{overflow-x:auto;flex-wrap:nowrap}.shcats button{flex:none}
+.fullw{width:100%}.dlg .ch.shcats{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin-bottom:4px}.dlg .ch.shcats button{flex:none!important;width:auto!important;min-height:44px!important;padding:6px 14px!important;border-radius:22px!important}
 .bigtile{min-height:0;padding:0;background:none}
 #bShape{margin-top:8px}
 .sgcap{color:#fff;opacity:.85}

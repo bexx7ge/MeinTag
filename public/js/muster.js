@@ -20,7 +20,7 @@ export function shapeGrid(slots, shape, attr = 'data-i') {
   return {html: `<div class="sgrid" style="grid-template-columns:repeat(${shape.w},minmax(0,1fr))" data-shape="${esc(shape.id)}">${html}</div>`, usedIdx: new Set(valid.slice(0, used).map(v => v[1]))};
 }
 
-const mini = s => `<span class="mini" style="grid-template-columns:repeat(${s.w},1fr)">${s.m.map(r => [...r.padEnd(s.w, '.')].map(c => `<i class="${c === 'X' ? 'x' : ''}"></i>`).join('')).join('')}</span>`;
+const mini = s => `<svg class="shsvg" viewBox="0 0 ${s.w} ${s.h}" width="60" height="${Math.max(24, Math.round(60 * s.h / s.w))}" aria-hidden="true">${s.m.map((r, y) => [...r].map((c, x) => c === 'X' ? `<rect x="${x + .06}" y="${y + .06}" width=".88" height=".88" rx=".12" fill="#7a1620"/>` : '').join('')).join('')}</svg>`;
 
 /** Dialog to choose a shape. onPick('') = normal list. */
 export function openShapePicker(current, onPick) {
