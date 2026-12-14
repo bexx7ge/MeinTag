@@ -423,3 +423,10 @@ details.howstar{padding:8px 14px}details.howstar summary{font-weight:700;cursor:
 .pvapp{min-height:0!important;padding:14px!important;padding-bottom:14px!important}
 .pvlist .grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 .pvapp .sgcard{max-width:none}
+
+/* Muster lückenlos gefüllt */
+.sgsvg{display:block;width:100%;height:auto;overflow:visible}
+.sgsvg .scell{cursor:pointer;outline:none}.sgsvg .sfp{stroke:var(--tile,#fffaf0);stroke-width:1.6;stroke-linejoin:round}
+.sgsvg .scell:focus-visible .sfp{stroke:#ffc400;stroke-width:2.4}
+.sgsvg text{pointer-events:none;font-family:inherit}.sgsvg svg{pointer-events:none}
+.pvwrap .sgsvg .scell{cursor:default}

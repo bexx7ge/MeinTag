@@ -3,6 +3,7 @@ import {$, esc, openDlg, closeDlg, dlgTop} from './util.js';
 import {ico} from './content.js';
 import {T} from './tiles.js';
 import {SHAPES, SHAPE_CATS, shapeById} from './shapes.js';
+import {layoutFill, fitFont, labelOf} from './fill.js';
 
 /** Grid of small fields. Returns the markup and how many slots were placed (the rest stays a normal list). */
 /** Which of the k fields of a shape get a tile (spread evenly, so the whole shape stays visible). */
@@ -11,17 +12,22 @@ const hue = t => { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)
 export const tileColor = t => `hsl(${hue(t)} 55% 36%)`;
 const SHORT = {foto:'Fotos', status:'Status', spruch:'Spruch', lied:'Lied', kochen:'Essen', meme:'Witz', wetter:'Wetter', video:'Video', ausflug:'Unterwegs', gruss:'Gruß', frueher:'Früher', damals:'Damals', nachricht:'News', gemacht:'Gemacht', raetsel:'Rätsel', garten:'Garten', termin:'Termin', wasser:'Trinken', lesen:'Lesen', tier:'Tier'};
 export const shortName = (type, n) => SHORT[type] || n.split(/\s+/)[0].slice(0, 8);
+let uid = 0;
+export const tileLabel = type => T[type].n;
+/** Bausteine füllen die Form lückenlos (kein Leerraum). Gibt SVG zurück; jedes Feld ist ein <g class="scell" attr="Index">. */
 export function shapeGrid(slots, shape, attr = 'data-i', head = null) {
   const valid = slots.map((s, i) => [s, i]).filter(([s]) => T[s.type]);
-  const pos = spreadCells(Math.min(valid.length, shape.k), shape.k);
-  let k = 0, vi = 0, html = '';
-  for (const row of shape.m) for (let x = 0; x < shape.w; x++) {
-    if (row[x] !== 'X') { html += '<span class="scell se"></span>'; continue; }
-    const v = pos.has(k++) ? valid[vi++] : null;
-    html += v ? `<button type="button" class="scell" ${attr}="${v[1]}" data-n="${esc(T[v[0].type].n)}" aria-label="${esc(T[v[0].type].n)}" style="--tc:${tileColor(v[0].type)}">${ico(T[v[0].type].i)}<em>${esc(shortName(v[0].type, T[v[0].type].n))}</em></button>` : '<span class="scell sf" aria-hidden="true">✦</span>';
-  }
-  const used = Math.min(shape.k, valid.length);
-  return {html: `<div class="sgcard">${head ? `<div class="sghead"><b>${esc(head.title)}</b><span>${esc(head.date)}</span></div>` : ''}<div class="sgrid" style="grid-template-columns:repeat(${shape.w},minmax(0,1fr))" data-shape="${esc(shape.id)}">${html}</div></div>`, usedIdx: new Set(valid.slice(0, used).map(v => v[1]))};
+  const L = layoutFill(shape, valid.length), id = 'cl' + (++uid);
+  const gf = Math.min(5, ...L.cells.map((c, i) => fitFont(c, tileLabel(valid[i][0].type), L.inside)));
+  let g = '';
+  L.cells.forEach((c, i) => {
+    const [sl, idx] = valid[i], nm = tileLabel(sl.type), {lines, ic} = labelOf(c, nm, gf, L.inside), lh = gf * 1.2, tot = lines.length * lh + ic, y0 = c.y - tot / 2;
+    g += `<g class="scell" ${attr}="${idx}" data-n="${esc(T[sl.type].n)}" role="button" tabindex="0" aria-label="${esc(T[sl.type].n)}" style="--tc:${tileColor(sl.type)}"><g clip-path="url(#${id})"><polygon points="${c.pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="${tileColor(sl.type)}" class="sfp"/></g>`
+      + (ic ? ico(T[sl.type].i).replace('<svg ', `<svg x="${(c.x - ic / 2).toFixed(1)}" y="${y0.toFixed(1)}" width="${ic.toFixed(1)}" height="${ic.toFixed(1)}" style="color:#fff" `) : '')
+      + lines.map((l, k) => `<text x="${c.x.toFixed(1)}" y="${(y0 + ic + gf * .88 + k * lh).toFixed(1)}" font-size="${gf.toFixed(2)}" text-anchor="middle" fill="#fff" font-weight="700">${esc(l)}</text>`).join('') + '</g>';
+  });
+  const svg = `<svg class="sgsvg" viewBox="0 0 ${L.W.toFixed(1)} ${L.H.toFixed(1)}" data-shape="${esc(shape.id)}"><defs><clipPath id="${id}"><path transform="scale(${L.cs})" d="${L.clip}"/></clipPath></defs>${g}</svg>`;
+  return {html: `<div class="sgcard">${head ? `<div class="sghead"><b>${esc(head.title)}</b><span>${esc(head.date)}</span></div>` : ''}${svg}</div>`, usedIdx: new Set(valid.map(v => v[1]))};
 }
 
 const mini = s => `<svg class="shsvg" viewBox="0 0 ${s.w} ${s.h}" width="60" height="${Math.max(24, Math.round(60 * s.h / s.w))}" aria-hidden="true">${s.m.map((r, y) => [...r].map((c, x) => c === 'X' ? `<rect x="${x + .06}" y="${y + .06}" width=".88" height=".88" rx=".12" fill="#7a1620"/>` : '').join('')).join('')}</svg>`;

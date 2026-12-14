@@ -5,7 +5,8 @@ import {ctxFor, tileHTML, T, previewOf} from './tiles.js';
 import * as db from './db.js';
 import {S, getDay, saveDay} from './store.js';
 import {editTile, addTile} from './editor.js';
-import {shapeGrid, openShapePicker, shapeById, spreadCells, tileColor, shortName} from './muster.js';
+import {shapeGrid, openShapePicker, shapeById, tileColor, tileLabel} from './muster.js';
+import {layoutFill, fitFont, labelOf} from './fill.js';
 import {social, reactBox, tileComments, rxOpen} from './social.js';
 import {filmPic, ico} from './content.js';
 import {avatarHTML} from './avatar.js';
@@ -203,28 +204,36 @@ async function shapeCanvas(day, record, look, {photos, quality, cancel}) {
   host.appendChild(wrap); document.body.appendChild(host);
   try { await withTimeout(document.fonts?.ready ?? Promise.resolve(), 5000).catch(() => {});
     const page = wrap.firstElementChild, area = page.querySelector('.sgx'), hd = page.querySelector('.hd'); hd.style.flex = 'none';
-    const aw = PW - 2 * M - 40, ah = PH - 2 * M - hd.offsetHeight - 40 - (valid.length > shp.k ? 60 : 0);
-    const cell = Math.floor(Math.min((aw - (shp.w - 1) * GAP) / shp.w, (ah - (shp.h - 1) * GAP) / shp.h));
-    area.style.cssText = `flex:1;min-height:0;display:grid;grid-template-columns:repeat(${shp.w},${cell}px);grid-auto-rows:${cell}px;gap:${GAP}px;justify-content:center;align-content:center`;
-    const nf = Math.max(16, Math.round(cell * .105)), tf = Math.max(13, Math.round(cell * .085)), isz = Math.round(cell * .3);
-    const pos = spreadCells(Math.min(valid.length, shp.k), shp.k); let k = 0, vi = 0, h = '';
-    for (const row of shp.m) for (let x = 0; x < shp.w; x++) {
-      if (row[x] !== 'X') { h += '<span></span>'; continue; }
-      const v = pos.has(k++) ? valid[vi++] : null;
-      if (!v) { h += `<span class="xc xf" style="border-radius:14px;background:linear-gradient(135deg,#ffe58a,#e0a31a 60%,#b9780c);border:4px solid #fff3c4;color:#fff;display:flex;align-items:center;justify-content:center;font-size:${Math.round(cell * .3)}px">✦</span>`; continue; }
-      const t = T[v[0].type], pv = previewOf(v[0], c, v[1]), maxc = Math.max(10, Math.floor(cell / (tf * .52)) * 3 - 6), tx = pv.text.length > maxc ? pv.text.slice(0, maxc - 1).trim() + '…' : pv.text;
-      h += pv.img
-        ? `<div class="xc" style="position:relative;border-radius:14px;overflow:hidden;border:4px solid #fff;background:#fff"><img src="${esc(pv.img)}" alt="" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover"><b style="position:absolute;left:0;right:0;bottom:0;padding:${Math.round(cell * .03)}px;font-size:${nf}px;line-height:1.1;background:${tileColor(v[0].type)};color:#fff;text-align:center">${esc(shortName(v[0].type, t.n))}</b></div>`
-        : `<div class="xc" style="border-radius:14px;border:4px solid #fff;background:${tileColor(v[0].type)};color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${Math.round(cell * .03)}px;padding:${Math.round(cell * .05)}px;overflow:hidden;text-align:center"><span style="width:${isz}px;height:${isz}px;display:block;color:#fff">${ico(t.i)}</span><b style="font-size:${nf}px;line-height:1.1">${esc(t.n.replace(/^Damals: /, ''))}</b>${tx ? `<span style="font-size:${tf}px;line-height:1.15">${esc(tx)}</span>` : ''}</div>`;
-    }
-    area.innerHTML = h;
-    if (valid.length > shp.k) page.insertAdjacentHTML('beforeend', `<p style="margin:12px 0 0;font-size:24px;text-align:center">Weitere Bausteine dieser Seite: ${esc(valid.slice(shp.k).map(v => T[v[0].type].n).join(', '))}</p>`);
+    area.style.cssText = 'flex:1;min-height:0';
     if (cancel.stop) throw new Error('abgebrochen');
     const cv = document.createElement('canvas'); cv.width = Math.round(PW * quality); cv.height = Math.round(PH * quality); const g = cv.getContext('2d'); if (!g) throw new Error('canvas');
     g.fillStyle = getComputedStyle(wrap).backgroundColor; g.fillRect(0, 0, cv.width, cv.height);
     await withTimeout(drawTree(wrap, g, quality, cancel), 20000);
+    await drawFill(g, quality, area.getBoundingClientRect(), wrap.getBoundingClientRect(), shp, valid, c, getComputedStyle(wrap).fontFamily);
     return cv; }
   finally { host.remove(); }
+}
+const loadImg = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+/** Zeichnet das lückenlos gefüllte Muster (Zellen, Fotos, Namen) in den Bereich des Blatts. */
+async function drawFill(g, q, ar, wr, shp, valid, c, fam) {
+  const L = layoutFill(shp, valid.length), k = Math.min(ar.width / L.W, ar.height / L.H) * q;
+  const ox = (ar.left - wr.left) * q + (ar.width * q - L.W * k) / 2, oy = (ar.top - wr.top) * q + (ar.height * q - L.H * k) / 2;
+  const gf = Math.min(5, ...L.cells.map((cl, i) => fitFont(cl, tileLabel(valid[i][0].type), L.inside)));
+  const clip = new Path2D(); clip.addPath(new Path2D(L.clip), new DOMMatrix().scale(L.cs));
+  const polyPath = cl => { const p = new Path2D(); cl.pts.forEach((pt, j) => j ? p.lineTo(pt[0], pt[1]) : p.moveTo(pt[0], pt[1])); p.closePath(); return p; };
+  g.save(); g.translate(ox, oy); g.scale(k, k); g.clip(clip);
+  const imgs = await Promise.all(L.cells.map((cl, i) => { const pv = previewOf(valid[i][0], c, valid[i][1]); return pv.img ? loadImg(pv.img) : null; }));
+  L.cells.forEach((cl, i) => { const p = polyPath(cl), col = tileColor(valid[i][0].type); g.fillStyle = col; g.fill(p);
+    const im = imgs[i]; if (im) { const xs = cl.pts.map(t => t[0]), ys = cl.pts.map(t => t[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), bw = x1 - x0, bh = y1 - y0, sc = Math.max(bw / im.width, bh / im.height);
+      g.save(); g.clip(p); g.drawImage(im, (x0 + x1) / 2 - im.width * sc / 2, (y0 + y1) / 2 - im.height * sc / 2, im.width * sc, im.height * sc); g.restore(); } });
+  g.lineJoin = 'round'; g.lineWidth = 1.6; g.strokeStyle = '#fdf8ee'; L.cells.forEach(cl => g.stroke(polyPath(cl)));
+  g.restore();
+  g.save(); g.translate(ox, oy); g.scale(k, k); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = `700 ${gf}px ${fam}`;
+  for (let i = 0; i < L.cells.length; i++) { const cl = L.cells[i], sl = valid[i][0], {lines, ic: ic0} = labelOf(cl, tileLabel(sl.type), gf, L.inside), ic = imgs[i] ? 0 : ic0, lh = gf * 1.2, tot = lines.length * lh + ic, y0 = cl.y - tot / 2;
+    if (ic) { const im = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(ico(T[sl.type].i).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" ').replace(/currentColor/g, '#fff'))); if (im) g.drawImage(im, cl.x - ic / 2, y0, ic, ic); }
+    if (imgs[i]) { g.shadowColor = 'rgba(0,0,0,.85)'; g.shadowBlur = 2; }
+    g.fillStyle = '#fff'; lines.forEach((l, j) => g.fillText(l, cl.x, y0 + ic + gf * .88 + j * lh)); g.shadowBlur = 0; }
+  g.restore();
 }
 
 let expJob = null;
