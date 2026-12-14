@@ -61,10 +61,8 @@ export const EVENTS = [
  ['2013-03-13','W','Gesellschaft','Jorge Bergoglio wird als Franziskus zum Papst gewählt.'],
  ['2014-07-13','D','Sport','Deutschland wird in Rio de Janeiro zum vierten Mal Fußball-Weltmeister.'],
  ['2015-08-31','D','Politik','Angela Merkel sagt zur Flüchtlingslage: „Wir schaffen das.“'],
- ['2016-08-05','W','Sport','In Rio de Janeiro beginnen die Olympischen Sommerspiele.']
-].map(([date, reg, topic, text]) => ({date, reg, topic, text}));
-
-export const TOPICS = ['Politik', 'Sport', 'Kultur', 'Wissenschaft', 'Gesellschaft' ['1959-01-02','W','Wissenschaft','Die sowjetische Sonde Luna 1 startet zum Mond.'],
+ ['2016-08-05','W','Sport','In Rio de Janeiro beginnen die Olympischen Sommerspiele.'],
+ ['1959-01-02','W','Wissenschaft','Die sowjetische Sonde Luna 1 startet zum Mond.'],
  ['1961-01-03','W','Politik','Die USA brechen ihre diplomatischen Beziehungen zu Kuba ab.'],
  ['2010-01-04','W','Gesellschaft','In Dubai wird der Burj Khalifa eröffnet, das höchste Gebäude der Welt.'],
  ['1972-01-05','W','Wissenschaft','US-Präsident Nixon kündigt den Bau des Space Shuttles an.'],
@@ -386,7 +384,9 @@ export const TOPICS = ['Politik', 'Sport', 'Kultur', 'Wissenschaft', 'Gesellscha
  ['1989-12-29','W','Politik','Václav Havel wird zum Präsidenten der Tschechoslowakei gewählt.'],
  ['1922-12-30','W','Politik','Die Sowjetunion wird gegründet.'],
  ['1999-12-31','W','Politik','Boris Jelzin tritt als russischer Präsident zurück.'],
-];
+].map(([date, reg, topic, text]) => ({date, reg, topic, text}));
+
+export const TOPICS = ['Politik', 'Sport', 'Kultur', 'Wissenschaft', 'Gesellschaft'];
 const ymd = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()];
 const MON = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 export const fmtDate = s => { const [y, m, d] = s.split('-').map(Number); return `${d}. ${MON[m-1]} ${y}`; };
