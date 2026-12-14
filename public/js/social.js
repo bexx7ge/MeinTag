@@ -5,6 +5,7 @@ import {ico} from './content.js';
 import {avatarHTML} from './avatar.js';
 import * as bgm from './bgm.js';
 import {ctxFor, tileHTML, T} from './tiles.js';
+import {shapeGrid, shapeById} from './muster.js';
 import * as db from './db.js';
 import {recordVideo} from './media.js';
 
@@ -63,7 +64,7 @@ export let social = null;
 export const setSocial = s => { social = s; };
 
 /* ---------- Reaction box (under a page) ---------- */
-const tileName = (el, ti) => { const t = (el.closest('.fr') || document.getElementById('page'))?.querySelector(`.tile[data-ti="${ti}"] .th span, .tile[data-i="${ti}"] .th span`); return t ? t.textContent.trim() : ''; };
+const tileName = (el, ti) => { const t = (el.closest('.fr') || document.getElementById('page'))?.querySelector(`.tile[data-ti="${ti}"] .th span, .tile[data-i="${ti}"] .th span, .scell[data-ti="${ti}"]`); return t ? (t.dataset.n || t.textContent).trim() : ''; };
 export async function reactBox(pageId, el, {own = false} = {}) {
   const r = await social.reactions(pageId); const can = social.canReact(pageId);
   if (!can) { r.comments = r.comments.filter(c => !c.mine); r.videos = r.videos.filter(v => !v.mine); } // eigene Seite: nur Reaktionen anderer
@@ -94,6 +95,21 @@ export function famBadge() {
   const run = async () => { try { if (social?.mode !== 'cloud') return set(0); const d = todayK(); const f = await social.feed(d); set(f.filter(p => p.slots && !localStorage.getItem(`mt_seen_${d}_${p.ownerId || p.name}`)).length); } catch (e) {} };
   famBadge.refresh = run; clearInterval(famBadge.t); famBadge.t = setInterval(run, 90000); setTimeout(run, 3500);
 }
+function feedTiles(p, day) {
+  const c = ctxFor(day, id => p.media[id] || '', {live:true}), shp = shapeById(p.shape);
+  const tile = (s, j) => tileHTML(s, j, c, false).replace('<div class="tile"', `<div class="tile" data-ti="${j}"`);
+  if (!shp) return p.slots.map(tile).join('');
+  const {html, usedIdx} = shapeGrid(p.slots, shp, 'data-ti');
+  return `<div class="sgwrap">${html}<p class="soft sgcap">Tippen Sie auf ein Feld, um den Baustein groß zu sehen.</p></div>` + p.slots.map((s, j) => usedIdx.has(j) ? '' : tile(s, j)).join('');
+}
+function openCell(sec, pageId, ti, day, p) {
+  const s = p.slots[ti]; if (!s) return; const c = ctxFor(day, id => p.media[id] || '', {live:true}), name = T[s.type]?.n || 'Baustein', can = social.canReact(pageId);
+  const dlg = openDlg(`${dlgTop(name)}<section class="fr" data-look="${esc(p.look || 'klassik')}"><div class="grid">${tileHTML(s, ti, c, false)}</div></section>
+    ${can ? `<div class="tem">${['❤️','😀','👍','🎉','🌸'].map(e => `<button type="button" data-t="${e}">${e}</button>`).join('')}</div><div class="tq">${['Lecker!','Wunderschön!','Hab dich lieb!'].map(q => `<button type="button" data-t="${q}">${q}</button>`).join('')}</div><form class="tf"><input type="text" aria-label="Eigener Kommentar" placeholder="Eigener Kommentar …" maxlength="300"><button type="submit">Senden</button></form>` : ''}`);
+  const send = async txt => { try { await social.comment(pageId, txt, ti, name); } catch (e) { return toast('Das hat nicht geklappt.'); } closeDlg(); toast('✓ Gesendet: ' + txt); const rx = $('[data-rx]', sec); if (rx) reactBox(pageId, rx); };
+  dlg.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-close')) return closeDlg(); if (b.dataset.t) send(b.dataset.t); };
+  dlg.onsubmit = e => { e.preventDefault(); const x = $('input', dlg).value.trim(); if (x) send(x.slice(0, 300)); };
+}
 export async function renderFamily(root, day, pick) {
   if (pick !== undefined) famSel = pick || '';
   const me = await social.streak();
@@ -112,7 +128,7 @@ export async function renderFamily(root, day, pick) {
   root.innerHTML = `<div class="days cmp"><button type="button" class="b" data-fd="-1">◀ Vortag</button><b class="dlabel">${esc(fmtLong(day))}</b><button type="button" class="b" data-fd="1" ${day>=todayK()?'disabled':''}>Folgetag ▶</button></div>
     ${feed.length ? (posts.length ? '' : `<div class="empty"><p class="big">${day === todayK() ? 'Heute hat noch niemand etwas gepostet.' : 'An diesem Tag gibt es keine Beiträge.'}</p></div>`) : `<div class="empty"><p class="big">Noch niemand in Ihrer Gruppe.</p><p>Sobald Sie jemanden einladen oder eingeladen werden, erscheint die Person hier und im Reiter <b>Familie &amp; Freunde</b>.</p></div>`}
     ${feed.map((p, i) => !p.slots ? '' : `<section class="fr fcard ${famSel === ids[i] ? 'open' : ''}" data-look="${esc(p.look||'klassik')}" data-i="${i}" data-oid="${esc(ids[i])}"><div class="hd fhd" role="button" tabindex="0" aria-expanded="${famSel === ids[i]}"><div class="in"><div class="nm">${avatarHTML(p, true)}<span class="fnm"><h2>${esc(p.name)}</h2><span class="fpv">${esc(p.slots.map(s => T[s.type]?.n).filter(Boolean).slice(0, 4).join(' · '))}</span></span></div><span class="dt">${isNew(p, ids[i]) ? '<b class="newt">neu</b> ' : ''}<span class="fcnt"></span>${p.flame?` <span class="flame ${p.flame.s==='off'?'off':''}" title="Herz">${FLAME}${p.flame.n}</span>`:''}<span class="farr">▾</span></span></div></div><div class="fbody">
-      ${p.slots ? `<div class="grid">${p.slots.map((s, j) => tileHTML(s, j, ctxFor(day, id => p.media[id] || '', {live:true}), false).replace('<div class="tile"', `<div class="tile" data-ti="${j}"`)).join('')}</div>` : `<p class="empty">${p.pastHidden ? `${esc(p.name)} zeigt ältere Tage nicht.` : `Von ${esc(p.name)} gibt es für diesen Tag hier noch nichts zu sehen.`}</p>`}
+      ${p.slots ? `<div class="grid">${feedTiles(p, day)}</div>` : `<p class="empty">${p.pastHidden ? `${esc(p.name)} zeigt ältere Tage nicht.` : `Von ${esc(p.name)} gibt es für diesen Tag hier noch nichts zu sehen.`}</p>`}
       ${p.slots && p.flame?.s==='warn' ? `<div class="warn">Der Stern mit ${esc(p.name)} verblasst heute, wenn Sie nicht reagieren.</div>` : ''}
       ${p.slots && p.bgm ? `<button type="button" class="btn2 gr bgmb" data-bgm="${+p.bgm}">♪ Musik der Seite abspielen</button>` : ''}
       ${p.slots ? `<div class="acts" data-rx="${esc(p.pageId)}"></div>` : ''}</div></section>`).join('')}
@@ -124,7 +140,7 @@ export async function renderFamily(root, day, pick) {
   const bl = () => $$('[data-bgm]', root).forEach(x => { x.textContent = bgm.playing() === +x.dataset.bgm ? '■ Musik stoppen' : '♪ Musik der Seite abspielen'; });
   root._off?.(); root._off = bgm.onBgm(bl); bl();
   markSeen(famSel);
-  root.onclick = e => { const fh = e.target.closest('.fhd'); if (fh) { const card = fh.closest('.fcard'), was = card.classList.contains('open'); $$('.fcard.open', root).forEach(x => { x.classList.remove('open'); x.querySelector('.fhd').setAttribute('aria-expanded', 'false'); }); if (!was) { card.classList.add('open'); fh.setAttribute('aria-expanded', 'true'); famSel = card.dataset.oid; markSeen(famSel); card.scrollIntoView({block: 'start', behavior: 'smooth'}); } else famSel = ''; return; } const tl = e.target.closest('.fr .tile[data-ti]'); if (tl && !e.target.closest('button,a,audio,video,input,textarea,select,.tcm')) { openTileSheet(tl, tl.closest('.fr').querySelector('[data-rx]').dataset.rx); return; } const m = e.target.closest('[data-bgm]'); if (m) { if (bgm.muted()) return toast('Die Musik ist stumm geschaltet (Einstellungen oder Reiter „Meine Seite“).'); bgm.toggle(+m.dataset.bgm); return; } const b = e.target.closest('[data-fd]'); if (b) renderFamily(root, shiftK(day, +b.dataset.fd)); };
+  root.onclick = e => { const fh = e.target.closest('.fhd'); if (fh) { const card = fh.closest('.fcard'), was = card.classList.contains('open'); $$('.fcard.open', root).forEach(x => { x.classList.remove('open'); x.querySelector('.fhd').setAttribute('aria-expanded', 'false'); }); if (!was) { card.classList.add('open'); fh.setAttribute('aria-expanded', 'true'); famSel = card.dataset.oid; markSeen(famSel); card.scrollIntoView({block: 'start', behavior: 'smooth'}); } else famSel = ''; return; } const sc = e.target.closest('.fr .scell[data-ti]'); if (sc) { const sec = sc.closest('.fr'); openCell(sec, sec.querySelector('[data-rx]').dataset.rx, +sc.dataset.ti, day, feed[+sec.dataset.i]); return; } const tl = e.target.closest('.fr .tile[data-ti]'); if (tl && !e.target.closest('button,a,audio,video,input,textarea,select,.tcm')) { openTileSheet(tl, tl.closest('.fr').querySelector('[data-rx]').dataset.rx); return; } const m = e.target.closest('[data-bgm]'); if (m) { if (bgm.muted()) return toast('Die Musik ist stumm geschaltet (Einstellungen oder Reiter „Meine Seite“).'); bgm.toggle(+m.dataset.bgm); return; } const b = e.target.closest('[data-fd]'); if (b) renderFamily(root, shiftK(day, +b.dataset.fd)); };
 }
 
 /* ---------- Reaktionen auf einzelne Bausteine ---------- */

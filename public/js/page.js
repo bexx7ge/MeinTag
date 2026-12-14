@@ -1,12 +1,13 @@
 /* "Heute": the page of a day, its tiles, reactions on it and the export as an image. */
 import {drawTree} from './sheet.js';
 import {dayState, $, esc, toast, todayK, shiftK, fmtLong, openDlg, closeDlg, dlgTop, saveFile, shareFile, canvasBlob} from './util.js';
-import {ctxFor, tileHTML, T} from './tiles.js';
+import {ctxFor, tileHTML, T, previewOf} from './tiles.js';
 import * as db from './db.js';
 import {S, getDay, saveDay} from './store.js';
 import {editTile, addTile} from './editor.js';
+import {shapeGrid, openShapePicker, shapeById, spreadCells} from './muster.js';
 import {social, reactBox, tileComments, rxOpen} from './social.js';
-import {filmPic} from './content.js';
+import {filmPic, ico} from './content.js';
 import {avatarHTML} from './avatar.js';
 import * as bgm from './bgm.js';
 
@@ -27,7 +28,10 @@ export async function renderPage(keep) {
   $('#bNext').disabled = cur >= shiftK(todayK(), 7);
   const lk = dayState(cur).locked;
   document.querySelectorAll('.tipbar, #bAdd').forEach(el => el.hidden = lk);
-  $('#grid').innerHTML = rec.slots.map((s, i) => tileHTML(s, i, c, !lk)).join('');
+  const shp = shapeById(rec.shape);
+  if (shp) { const {html, usedIdx} = shapeGrid(rec.slots, shp); $('#grid').innerHTML = `<div class="sgwrap">${html}<p class="soft sgcap">Tippen Sie auf ein Feld, um den Baustein ${lk ? 'zu sehen' : 'zu bearbeiten'}.</p></div>` + rec.slots.map((s, i) => usedIdx.has(i) ? '' : tileHTML(s, i, c, !lk)).join(''); }
+  else $('#grid').innerHTML = rec.slots.map((s, i) => tileHTML(s, i, c, !lk)).join('');
+  { const sb = $('#bShape'); if (sb) { sb.textContent = shp ? `▦ Muster: ${shp.n} – ändern` : '▦ Als Muster anordnen'; sb.hidden = lk; } }
   const own = $('#ownRx');
   if (social) { reactBox(social.myPageId(cur), own, {own:true}); tileComments($('#page'), social.myPageId(cur)); rxOpen(cur); }
   renderPubBar();
@@ -78,6 +82,10 @@ export function initPage() {
     if (b.hasAttribute('data-bplay')) { if (bgm.muted()) { await bgm.setMuted(false); } bgm.toggle(+rec.bgm); }
     if (b.hasAttribute('data-bmute')) { await bgm.setMuted(!bgm.muted()); toast(bgm.muted() ? 'Musik ist stumm' : 'Musik ist wieder an'); } });
   $('#bAdd').addEventListener('click', () => addTile(rec, save));
+  $('#bShape')?.addEventListener('click', () => openShapePicker(rec.shape || '', async id => { rec.shape = id; await save(); toast(id ? 'Muster eingestellt' : 'Normale Liste eingestellt'); }));
+  $('#grid').addEventListener('click', e => { const sc = e.target.closest('.scell[data-i]'); if (!sc) return; const i = +sc.dataset.i;
+    if (dayState(cur).locked) { const c = ctxFor(cur, db.cachedUrl, {live:true}), s = rec.slots[i]; if (s) openDlg(`${dlgTop(T[s.type]?.n || 'Baustein')}<div class="app bigtile" data-look="${esc(rec.look || S.look)}">${tileHTML(s, i, c, false)}</div>`); return; }
+    editTile(cur, rec, i, save); });
   $('#pubBar').addEventListener('click', e => { const b = e.target.closest('[data-pub]'); if (b) publish(b); });
   $('#pubBar2')?.addEventListener('click', e => { const b = e.target.closest('[data-pub]'); if (b) publish(b); });
   enableDrag($('#grid'));
@@ -135,6 +143,7 @@ async function inlineImages(slots) {
 }
 const withTimeout = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 export async function pageCanvas(day, record, look, {photos = true, quality = 1, cancel = {}} = {}) {
+  if (shapeById(record.shape)) return shapeCanvas(day, record, look, {photos, quality, cancel});
   const map = photos ? await inlineImages(record.slots) : {};
   const host = document.createElement('div'); host.style.cssText = 'position:absolute;left:-30000px;top:0;pointer-events:none;';
   const wrap = document.createElement('div'); wrap.className = 'app'; wrap.dataset.look = look; wrap.style.minHeight = '0';
@@ -167,6 +176,44 @@ export async function pageCanvas(day, record, look, {photos = true, quality = 1,
   finally { host.remove(); }
 }
 
+/** Muster als A4-Blatt: Hochformat oder Querformat je nach Form, mit Rand, Name und Datum. */
+async function shapeCanvas(day, record, look, {photos, quality, cancel}) {
+  const shp = shapeById(record.shape), land = shp.w > shp.h * 1.2;
+  const PW = land ? 1754 : 1240, PH = land ? 1240 : 1754, M = 60, GAP = 10;
+  const map = photos ? await inlineImages(record.slots) : {};
+  const c = ctxFor(day, id => map[id] || '', {live:false});
+  const host = document.createElement('div'); host.style.cssText = 'position:absolute;left:-30000px;top:0;pointer-events:none;';
+  const wrap = document.createElement('div'); wrap.className = 'app'; wrap.dataset.look = look;
+  wrap.style.cssText = `min-height:0;width:${PW}px;height:${PH}px;padding:${M}px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px`;
+  const valid = record.slots.map((s, i) => [s, i]).filter(([s]) => T[s.type]);
+  wrap.innerHTML = `<div class="page ex" style="flex:1;display:flex;flex-direction:column;min-height:0;max-width:none;width:100%;margin:0"><div class="hd"><div class="in"><h1>${esc(S.name ? S.name + 's Tag' : 'Mein Tag')}</h1><span class="dt">${esc(fmtLong(day))}</span></div></div><div class="sgx" style="flex:1;min-height:0"></div></div>`;
+  host.appendChild(wrap); document.body.appendChild(host);
+  try { await withTimeout(document.fonts?.ready ?? Promise.resolve(), 5000).catch(() => {});
+    const page = wrap.firstElementChild, area = page.querySelector('.sgx'), hd = page.querySelector('.hd'); hd.style.flex = 'none';
+    const aw = PW - 2 * M - 40, ah = PH - 2 * M - hd.offsetHeight - 40 - (valid.length > shp.k ? 60 : 0);
+    const cell = Math.floor(Math.min((aw - (shp.w - 1) * GAP) / shp.w, (ah - (shp.h - 1) * GAP) / shp.h));
+    area.style.cssText = `flex:1;min-height:0;display:grid;grid-template-columns:repeat(${shp.w},${cell}px);grid-auto-rows:${cell}px;gap:${GAP}px;justify-content:center;align-content:center`;
+    const nf = Math.max(16, Math.round(cell * .105)), tf = Math.max(13, Math.round(cell * .085)), isz = Math.round(cell * .3);
+    const pos = spreadCells(Math.min(valid.length, shp.k), shp.k); let k = 0, vi = 0, h = '';
+    for (const row of shp.m) for (let x = 0; x < shp.w; x++) {
+      if (row[x] !== 'X') { h += '<span></span>'; continue; }
+      const v = pos.has(k++) ? valid[vi++] : null;
+      if (!v) { h += '<span class="xc xf" style="border-radius:12px;background:#e0aa1f;opacity:.6"></span>'; continue; }
+      const t = T[v[0].type], pv = previewOf(v[0], c, v[1]), maxc = Math.max(10, Math.floor(cell / (tf * .52)) * 3 - 6), tx = pv.text.length > maxc ? pv.text.slice(0, maxc - 1).trim() + '…' : pv.text;
+      h += pv.img
+        ? `<div class="xc" style="position:relative;border-radius:12px;overflow:hidden;border:3px solid #111;background:#fff"><img src="${esc(pv.img)}" alt="" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover"></div>`
+        : `<div class="xc" style="border-radius:12px;border:3px solid #111;background:#fffaf0;color:#222;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${Math.round(cell * .03)}px;padding:${Math.round(cell * .05)}px;overflow:hidden;text-align:center"><span style="width:${isz}px;height:${isz}px;display:block;color:#7a1620">${ico(t.i)}</span><b style="font-size:${nf}px;line-height:1.1">${esc(t.n.replace(/^Damals: /, ''))}</b>${tx ? `<span style="font-size:${tf}px;line-height:1.15">${esc(tx)}</span>` : ''}</div>`;
+    }
+    area.innerHTML = h;
+    if (valid.length > shp.k) page.insertAdjacentHTML('beforeend', `<p style="margin:12px 0 0;font-size:24px;text-align:center">Weitere Bausteine dieser Seite: ${esc(valid.slice(shp.k).map(v => T[v[0].type].n).join(', '))}</p>`);
+    if (cancel.stop) throw new Error('abgebrochen');
+    const cv = document.createElement('canvas'); cv.width = Math.round(PW * quality); cv.height = Math.round(PH * quality); const g = cv.getContext('2d'); if (!g) throw new Error('canvas');
+    g.fillStyle = getComputedStyle(wrap).backgroundColor; g.fillRect(0, 0, cv.width, cv.height);
+    await withTimeout(drawTree(wrap, g, quality, cancel), 20000);
+    return cv; }
+  finally { host.remove(); }
+}
+
 let expJob = null;
 async function exportImage(photos = true, quality = 1) {
   if (expJob) expJob.stop = true; const job = expJob = {stop: false};
@@ -178,12 +225,14 @@ async function exportImage(photos = true, quality = 1) {
     const blob = await withTimeout(canvasBlob(cv), 15000); if (!blob) throw new Error('leer'); if (job.stop) return; const url = URL.createObjectURL(blob);
     const name = `meintag-${cur}.jpg`;
     dlg.innerHTML = `${dlgTop('Ihre Tagesseite als Bild (DIN A4)')}${photos ? '' : '<p class="soft">Dieses Bild ist ohne Fotos entstanden.</p>'}<img class="shot" src="${url}" alt="Vorschau der Tagesseite">
-      <div class="foot"><button type="button" class="btn2" data-share>Teilen (z. B. WhatsApp-Status)</button><button type="button" class="btn2 gr" data-save>Bild speichern</button></div>
+      <div class="foot"><button type="button" class="btn2" data-share>Teilen (z. B. WhatsApp-Status)</button><button type="button" class="btn2 gr" data-save>Bild speichern</button><button type="button" class="btn2 gr" data-pdf>Als PDF speichern</button></div>
       <h3>So kommt das Bild in den WhatsApp-Status</h3>
       <ol class="steps"><li>„Teilen“ tippen und WhatsApp wählen, dann „Mein Status“. Oder: Bild speichern.</li><li>In WhatsApp unten auf „Status“ und das Kamera-Symbol tippen, Bild auswählen.</li><li>Auf „Senden“ tippen – fertig!</li></ol>`;
     dlg.onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-close')) return closeDlg();
       if (b.hasAttribute('data-share')) { if (!(await shareFile(blob, name, 'Mein Tag'))) { toast('Teilen geht hier nicht – das Bild wird gespeichert.'); saveFile(blob, name); } }
-      if (b.hasAttribute('data-save')) saveFile(blob, name); };
+      if (b.hasAttribute('data-save')) saveFile(blob, name);
+      if (b.hasAttribute('data-pdf')) { try { const {jsPDF} = window.jspdf, land = cv.width > cv.height, doc = new jsPDF({unit: 'mm', format: 'a4', orientation: land ? 'landscape' : 'portrait', compress: true});
+          doc.addImage(cv.toDataURL('image/jpeg', .88), 'JPEG', 0, 0, land ? 297 : 210, land ? 210 : 297, undefined, 'FAST'); saveFile(doc.output('blob'), `meintag-${cur}.pdf`); } catch (err) { toast('Das PDF ließ sich nicht erstellen.'); } } };
   } catch (err) { if (job.stop) return; console.error(err);
     dlg.innerHTML = `${dlgTop('Seite als Bild')}<p>Das Bild ließ sich nicht erstellen${err.message === 'timeout' ? ' (es dauerte zu lange)' : ''}.</p><div class="foot"><button type="button" class="btn2" data-again>Noch einmal versuchen</button>${photos ? '<button type="button" class="btn2 gr" data-nophoto>Ohne Fotos versuchen</button>' : ''}</div>`;
     dlg.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-close')) return closeDlg(); if (b.hasAttribute('data-again')) exportImage(photos, quality === 1 ? .75 : quality); if (b.hasAttribute('data-nophoto')) exportImage(false, .75); }; }

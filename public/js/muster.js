@@ -1,0 +1,45 @@
+/* Muster: die Bausteine einer Seite in einer Form (Herz, Tanne, Sonne …) anordnen. Optional; Standard bleibt die normale Liste. */
+import {$, esc, openDlg, closeDlg, dlgTop} from './util.js';
+import {ico} from './content.js';
+import {T} from './tiles.js';
+import {SHAPES, SHAPE_CATS, shapeById} from './shapes.js';
+
+/** Grid of small fields. Returns the markup and how many slots were placed (the rest stays a normal list). */
+/** Which of the k fields of a shape get a tile (spread evenly, so the whole shape stays visible). */
+export const spreadCells = (n, k) => { const s = new Set(); if (n >= k) { for (let i = 0; i < k; i++) s.add(i); return s; } for (let j = 0; j < n; j++) s.add(Math.floor((j + .5) * k / n)); return s; };
+export function shapeGrid(slots, shape, attr = 'data-i') {
+  const valid = slots.map((s, i) => [s, i]).filter(([s]) => T[s.type]);
+  const pos = spreadCells(Math.min(valid.length, shape.k), shape.k);
+  let k = 0, vi = 0, html = '';
+  for (const row of shape.m) for (let x = 0; x < shape.w; x++) {
+    if (row[x] !== 'X') { html += '<span class="scell se"></span>'; continue; }
+    const v = pos.has(k++) ? valid[vi++] : null;
+    html += v ? `<button type="button" class="scell" ${attr}="${v[1]}" data-n="${esc(T[v[0].type].n)}" aria-label="${esc(T[v[0].type].n)}">${ico(T[v[0].type].i)}</button>` : '<span class="scell sf" aria-hidden="true"></span>';
+  }
+  const used = Math.min(shape.k, valid.length);
+  return {html: `<div class="sgrid" style="grid-template-columns:repeat(${shape.w},minmax(0,1fr))" data-shape="${esc(shape.id)}">${html}</div>`, usedIdx: new Set(valid.slice(0, used).map(v => v[1]))};
+}
+
+const mini = s => `<span class="mini" style="grid-template-columns:repeat(${s.w},1fr)">${s.m.map(r => [...r.padEnd(s.w, '.')].map(c => `<i class="${c === 'X' ? 'x' : ''}"></i>`).join('')).join('')}</span>`;
+
+/** Dialog to choose a shape. onPick('') = normal list. */
+export function openShapePicker(current, onPick) {
+  let cat = '', q = '';
+  const dlg = openDlg('');
+  const draw = () => {
+    const l = SHAPES.filter(s => (!cat || s.c === cat) && (!q || s.n.toLowerCase().includes(q)));
+    dlg.innerHTML = `${dlgTop('Muster wählen', 'So ordnen sich Ihre Bausteine an.')}
+      <button type="button" class="btn2 ${current ? 'gr' : 'ok2'} fullw" data-pick="">${current ? 'Normale Liste (Standard)' : '✓ Normale Liste (Standard)'}</button>
+      <input type="search" class="shsearch" id="shq" placeholder="Form suchen …" value="${esc(q)}" aria-label="Form suchen">
+      <div class="ch shcats"><button type="button" data-cat="" class="${cat ? '' : 'sel'}">Alle</button>${Object.entries(SHAPE_CATS).map(([k, v]) => `<button type="button" data-cat="${k}" class="${cat === k ? 'sel' : ''}">${v}</button>`).join('')}</div>
+      <div class="shov">${l.map(s => `<button type="button" class="shth ${current === s.id ? 'sel' : ''}" data-pick="${s.id}">${mini(s)}<span>${esc(s.n)}</span></button>`).join('') || '<p>Keine Form gefunden.</p>'}</div>`;
+    const i = $('#shq', dlg); if (i && q) { i.focus(); i.setSelectionRange(q.length, q.length); }
+  };
+  dlg.onclick = e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-close')) return closeDlg();
+    if (b.dataset.cat != null) { cat = b.dataset.cat; return draw(); }
+    if (b.dataset.pick != null) { closeDlg(); onPick(b.dataset.pick); } };
+  dlg.oninput = e => { if (e.target.id === 'shq') { q = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; draw(); const n = $('#shq', dlg); n.focus(); n.setSelectionRange(pos, pos); } };
+  draw();
+}
+export {shapeById, SHAPES};

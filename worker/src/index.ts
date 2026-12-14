@@ -596,8 +596,8 @@ async function route(c: Ctx): Promise<Response> {
     const slots = JSON.stringify(b.slots ?? []), media = JSON.stringify(b.media ?? {});
     if (slots.length > 400_000 || media.length > 100_000) throw bad("too_large", 413);
     const existed = await env.DB.prepare("select 1 from pages where id = ?").bind(id).first();
-    await env.DB.prepare("insert into pages (id, owner_id, owner_name, day, look, slots, media, updated_at, bgm) values (?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do update set bgm = excluded.bgm, owner_name = excluded.owner_name, look = excluded.look, slots = excluded.slots, media = excluded.media, updated_at = excluded.updated_at")
-      .bind(id, me.id, me.name, day, String(b.look ?? "klassik").slice(0, 20), slots, media, Date.now(), Math.max(0, Math.min(99, Math.floor(Number(b.bgm) || 0)))).run();
+    await env.DB.prepare("insert into pages (id, owner_id, owner_name, day, look, slots, media, updated_at, bgm, shape) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do update set shape = excluded.shape, bgm = excluded.bgm, owner_name = excluded.owner_name, look = excluded.look, slots = excluded.slots, media = excluded.media, updated_at = excluded.updated_at")
+      .bind(id, me.id, me.name, day, String(b.look ?? "klassik").slice(0, 20), slots, media, Date.now(), Math.max(0, Math.min(99, Math.floor(Number(b.bgm) || 0))), /^[a-z0-9-]{1,24}$/.test(String(b.shape ?? "")) ? String(b.shape) : "").run();
     if (!existed && day === berlin().day) c.ctx.waitUntil((async () => {
       const cs = (await env.DB.prepare("select other_id from contacts where owner_id = ? and hidden = 0").bind(me.id).all<{ other_id: string }>()).results;
       for (const x of cs) await notify(env, x.other_id, "pages", `${me.name || "Jemand"} hat eine neue Tagesseite`, "Schauen Sie mal rein!", "#familie/" + me.id);
@@ -612,10 +612,10 @@ async function route(c: Ctx): Promise<Response> {
       // Seite nur zeigen, wenn die andere Person mich nicht ausgeschlossen hat
       const vis = await env.DB.prepare("select hidden from contacts where owner_id = ? and other_id = ?").bind(x.other_id, me.id).first<{ hidden: number }>();
       const past = !(await dayOpen(env, x.other_id, day));
-      const pg = vis && !vis.hidden && !past ? await env.DB.prepare("select owner_name, look, slots, media, bgm from pages where id = ?").bind(`${x.other_id}_${day}`).first<any>() : null;
+      const pg = vis && !vis.hidden && !past ? await env.DB.prepare("select owner_name, look, slots, media, bgm, shape from pages where id = ?").bind(`${x.other_id}_${day}`).first<any>() : null;
       const fl = await env.DB.prepare("select count, last_day from flames where pair = ?").bind([me.id, x.other_id].sort().join("_")).first<any>();
       out.push({ ownerId: x.other_id, name: x.name, rel: x.rel, pastHidden: past, avatar: x.avatar || "", shape: x.avatar_shape, flame: fl ? { count: fl.count, last_day: fl.last_day } : null,
-        page: pg ? { owner_name: pg.owner_name, bgm: pg.bgm, look: pg.look, slots: JSON.parse(pg.slots), media: JSON.parse(pg.media) } : null });
+        page: pg ? { owner_name: pg.owner_name, bgm: pg.bgm, look: pg.look, shape: pg.shape || "", slots: JSON.parse(pg.slots), media: JSON.parse(pg.media) } : null });
     }
     return json(out);
   }

@@ -57,3 +57,6 @@ npx wrangler dev --local        # http://localhost:8787
 
 - **Musik:** Alle Stilrichtungen (Pop, Rock, Schlager, Swing, Entspannt, Winterzauber) erzeugt `public/js/music.js` selbst per Web Audio. Volks-, Kinder- und Weihnachtslieder sowie Beethoven sind gemeinfreie Melodien in `media.js`. Es werden keine Aufnahmen geladen, daher keine Lizenzen oder Namensnennungen.
 - **Nachricht des Tages:** Der Worker holt höchstens einmal pro Stunde die Liste von `tagesschau.de/api2u/news` (Nutzung nur privat und nicht kommerziell, Quellenangabe, höchstens 60 Abrufe pro Stunde), zeigt nur Überschrift und ersten Satz mit Link und behält bei Fehlern die letzte Liste.
+
+## Muster
+Auf „Meine Seite“ unter „▦ Als Muster anordnen“ lassen sich die Bausteine in einer von 55 Formen anordnen (Standard bleibt die normale Liste). Die Form wird mit der Seite gespeichert (Spalte `pages.shape`) und bei anderen genauso gezeigt. Der Bild- und PDF-Export ist immer DIN A4, bei breiten Formen im Querformat.

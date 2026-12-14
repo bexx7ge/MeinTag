@@ -133,3 +133,21 @@ export function facts(rec) {
   });
   return out;
 }
+
+/** Short preview of one tile for small fields and the A4 sheet: {text, img}. */
+export function previewOf(slot, c, i) {
+  const d = slot.data || {}; let text = '', img = '';
+  try { const v = resolve(slot, c, i), ty = slot.type;
+    if (ty === 'foto' || ty === 'ausflug' || ty === 'gemacht') img = (v.imgs && v.imgs[0]) || '';
+    if (ty === 'kochen') { img = v.img || ''; if (d.pick != null || d.own) text = v.own || GERICHTE[v.pick][0]; }
+    if (ty === 'status') text = v.own || STATUS[v.pick];
+    if (ty === 'spruch') text = v.own || SPRUECHE[v.pick];
+    if (ty === 'lied') { const l = LIEDER[v.pick]; text = l ? l.join(' – ') : ''; }
+    if (ty === 'wetter') text = STIMMUNG[v.m] || '';
+    if (ty === 'gruss') text = v.own || GRUESSE[v.pick] || '';
+    if (ty === 'damals' && v.ev) text = v.ev.text;
+    if (ty === 'meme' && d.mm) img = d.mm;
+    if (ty === 'tier' || ty === 'frueher') img = v.img || img;
+  } catch (e) { /* nur Name zeigen */ }
+  return {text: String(text || ''), img: typeof img === 'string' ? img : ''};
+}
